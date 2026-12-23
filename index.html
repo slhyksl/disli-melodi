@@ -176,7 +176,7 @@ function frame(ts){requestAnimationFrame(frame);if(!W||!gears.length)return;cons
   // sayaç
   const fs=clamp(W*.085,30,52),y=Math.max(100,OY-fit-fs*.75);g.textBaseline='middle';g.textAlign='left';const a1=`800 ${fs}px system-ui,-apple-system,"Segoe UI",sans-serif`,a2=`600 ${fs}px system-ui,-apple-system,"Segoe UI",sans-serif`,s1=String(n),s2=' dişli';g.font=a1;const w1=g.measureText(s1).width;g.font=a2;const w2=g.measureText(s2).width,x0=(W-w1-w2)/2;g.fillStyle=gk?GOLD:'#fff';g.font=a1;g.fillText(s1,x0,y);g.fillStyle=gk?GOLD:'#b4b9c8';g.font=a2;g.fillText(s2,x0+w1,y);
   g.textAlign='center';const ca=playing?clamp((3.2-T)/.6,0,1)*clamp(T/.3,0,1):0,by=OY+fit+30;if(ca>0){g.globalAlpha=ca;g.fillStyle='#fff';g.font='600 17px system-ui,-apple-system,"Segoe UI",sans-serif';g.fillText('Dokunduğu her dişli kilitlenir ve döner.',W/2,by,W-32)}
-  g.globalAlpha=1-ca;g.fillStyle='#aab0c0';g.font='500 16px system-ui,-apple-system,"Segoe UI",sans-serif';g.fillText(song.name,W/2,by,W-32);g.globalAlpha=1;
+  g.globalAlpha=clamp(1-ca*3,0,1);g.fillStyle='#aab0c0';g.font='500 16px system-ui,-apple-system,"Segoe UI",sans-serif';g.fillText(song.name,W/2,by,W-32);g.globalAlpha=1;
   if(!drag)$('seek').value=T/end*1000}
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
 /* ---- Ses ---- */
