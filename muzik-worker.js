@@ -18,7 +18,8 @@ function salience(M,S,sr,lo,hi,FPS,nf,progress){
   const tune=Math.atan2(ty,tx)/(2*Math.PI); // şarkının akort kayması (yarım ton)
   for(let t=0;t<nf;t++){const L=pk[t];for(let i=0;i<L.length;i+=2){let w=1;for(let h=1;h<=8;h++,w*=.8){const p=L[i]-12*Math.log2(h)-tune-lo;if(p<-1)break;const c=Math.round(p);for(let j=c-1;j<=c+1;j++)if(j>=0&&j<P){const e=(j-p)/.45;sal[t*P+j]+=L[i+1]*w*Math.exp(-e*e)}}}}
   const mx=[];for(let t=0;t<nf;t++){let m=0;for(let p=0;p<P;p++)m=Math.max(m,sal[t*P+p]);mx.push(m)}const ref=mx.sort((a,b)=>a-b)[Math.floor(nf*.9)]||1;for(let i=0;i<sal.length;i++)sal[i]/=ref;
-  return{sal,flux,tune}
+  const loud=new Float32Array(nf);for(let t=0;t<nf;t++){let q=0,n=0;const o=Math.round(t/FPS*sr);for(let i=o-1600;i<o+1600;i+=4)if(i>=0&&i<M.length){q+=M[i]*M[i];n++}loud[t]=Math.sqrt(q/(n||1))}
+  return{sal,flux,tune,pk,loud}
 }
 const K0={wS:1,wF:.5,wO:.5,hi:.01,jump:.8,step:.3,wide:7,far:1,gap:.7,off:.65,minD:.11,on:.12,dip:.6};
 function melody(sl,fr,on,nf,lo,hi,FPS,o){
@@ -78,12 +79,20 @@ function arrange(mel,sl,fr,on,nf,FPS,given,bare){
   // ritmi vuruşun dörtte birine yaklaştır
   for(const n of out){let i=0;while(i<nb-1&&beats[i+1]<=n.t)i++;const L=beats[i+1]-beats[i],u=(n.t-beats[i])/L,g4=Math.round(u*4)/4,g3=Math.round(u*3)/3,g=Math.abs(g4-u)<=Math.abs(g3-u)+.04?g4:g3,e=(g-u)*L;if(Math.abs(e)<.07){const k=Math.max(-.045,Math.min(.045,e*.75));n.t+=k;n.d=Math.max(.08,n.d-k)}}
   out.sort((a,b)=>a.t-b.t);const M=[];for(const n of out){const l=M[M.length-1];if(l&&n.t-l.t<.06){if(n.d>l.d){n.t=l.t;M[M.length-1]=n}continue}if(l&&l.t+l.d>n.t)l.d=n.t-l.t;if(l&&l.p===n.p&&n.t-l.t-l.d<.03&&l.d<.11){l.d=n.t+n.d-l.t;continue}M.push(n)}
+  // komalı sesler: bir perde şarkı boyunca hep aynı yöne kayıksa yuvarlama, olduğu gibi çal
+  let koma=0;if(sl.pk){const dv=Array.from({length:12},()=>[]),dev=n=>{const v=[];for(let t=F(n.t+.04);t<F(n.t+n.d-.03);t+=2){const L=sl.pk[t];if(!L)continue;let bs=-1,bx=0;
+      for(let x=-.6;x<=.601;x+=.05){let s=0;for(let i=0;i<L.length;i+=2){const u=L[i]-sl.tune-n.p-x,h=Math.round(2**(u/12));if(h<1||h>10)continue;const e=u-12*Math.log2(h);if(e<.3&&e>-.3)s+=L[i+1]*Math.exp(-((e/.12)**2))}if(s>bs){bs=s;bx=x}}v.push(bx)}v.sort((a,b)=>a-b);return v.length>2?v[v.length>>1]:null};
+    let tot=0;const al=[];for(const n of M){tot+=n.d;n.dv=n.d>.12?dev(n):null;if(n.dv!==null){dv[n.p%12].push(n);al.push(n.dv)}}al.sort((a,b)=>a-b);const z=al[al.length>>1]||0;
+    dv.forEach((L,pc)=>{const w=L.reduce((s,n)=>s+n.d,0);if(L.length<5||w/tot<.04)return;const s=L.map(n=>n.dv-z).sort((a,b)=>a-b),md=s[s.length>>1];if(md>-.18)return;const sg=Math.sign(md),far=s.filter(x=>x*sg>.13);if(far.length<s.length*.6)return;
+      const k=Math.max(-.5,Math.min(.5,far.reduce((a,b)=>a+b,0)/far.length*1.15));koma++;for(const n of M)if(n.p%12===pc)n.k=k;
+      for(const n of M)if((n.p-sg)%12===pc%12&&n.dv!==null&&(n.dv-z)*-sg>.3){n.p-=sg;n.k=k}})}
   // bas: şarkının kendi bas notası, akora uymuyorsa akorun kökü
   const bass=[];for(let i=0;i<nb;i++){const a=F(beats[i]),b=F(beats[i+1]);let bp=0,bv=0,hit=0;for(let p=28;p<=52;p++){let s=0;for(let t=a;t<b;t++)s+=fr[t*88+p-21];s=s/(b-a||1)*(1-.012*(p-28));if(s>bv){bv=s;bp=p}for(let t=a-3;t<a+6;t++)if(t>=0)hit=Math.max(hit,on[t*88+p-21]||0)}
     const q=chordAt(beats[i]),nw=chords.some(x=>Math.abs(x.t-beats[i])<.02),pc=bv>.2&&inC(bp,beats[i])&&!(nw&&bv<.4)?bp%12:q.r;const p=28+((pc-28)%12+12)%12,l=bass[bass.length-1];if(l&&l.p===p&&!nw&&hit<.3&&l.n<2){l.d+=beats[i+1]-beats[i];l.n++}else bass.push({t:beats[i],d:beats[i+1]-beats[i],p,n:1,e:bv})}
   let lowE=0,hiE=0;for(let t=0;t<nf;t+=4)for(let p=28;p<=96;p++){const v=fr[t*88+p-21];if(v>.25){if(p<=50)lowE+=v;else hiE+=v}}
   let fm=0;for(let t=0;t<nf;t++)fm+=sl.flux[t]/nf;let pk=0;for(const b of beats){let m=0;for(let j=-3;j<=3;j++)m=Math.max(m,sl.flux[F(b)+j]||0);pk+=m/fm/beats.length}
-  return{notes:M,chords,bass,beats,bpm,key,tune:sl.tune,bassy:lowE/(hiE||1),punch:pk}
+  let lm=1e-6;for(const v of sl.loud||[])lm=Math.max(lm,v);const loud=beats.map(b=>sl.loud?sl.loud[Math.min(nf-1,F(b+.15))]/lm:1);
+  return{koma,loud,notes:M,chords,bass,beats,bpm,key,tune:sl.tune,bassy:lowE/(hiE||1),punch:pk}
 }
 
 async function model(){if(mdl)return mdl;importScripts('model/tf-kucuk.js');const{tf,loadGraphModel,setWasmPaths}=self.TF;setWasmPaths(new URL('model/',self.location.href).href);await tf.setBackend('wasm');await tf.ready();mdl={tf,m:await loadGraphModel(new URL('model/model.json',self.location.href).href)};return mdl}
