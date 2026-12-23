@@ -76,7 +76,7 @@ function arrange(mel,sl,fr,on,nf,FPS,given){
     if(!inK(o.p)&&!inC(o.p,o.t)){const a=sal(o,o.p),u=sal(o,o.p+1),d=sal(o,o.p-1);const q=u>d?1:-1,e=Math.max(u,d);if(o.d<.14||e>a*.8)o.p+=inK(o.p+q)?q:-q;else if(o.d<.3&&a<.5)return}
     out.push(o)});
   // ritmi vuruşun dörtte birine yaklaştır
-  for(const n of out){let i=0;while(i<nb-1&&beats[i+1]<=n.t)i++;const L=beats[i+1]-beats[i],u=(n.t-beats[i])/L,g4=Math.round(u*4)/4,g3=Math.round(u*3)/3,g=Math.abs(g4-u)<=Math.abs(g3-u)+.04?g4:g3,e=(g-u)*L;if(Math.abs(e)<.075){n.t+=e*.75;n.d=Math.max(.08,n.d-e*.75)}}
+  for(const n of out){let i=0;while(i<nb-1&&beats[i+1]<=n.t)i++;const L=beats[i+1]-beats[i],u=(n.t-beats[i])/L,g4=Math.round(u*4)/4,g3=Math.round(u*3)/3,g=Math.abs(g4-u)<=Math.abs(g3-u)+.04?g4:g3,e=(g-u)*L;if(Math.abs(e)<.07){const k=Math.max(-.045,Math.min(.045,e*.75));n.t+=k;n.d=Math.max(.08,n.d-k)}}
   out.sort((a,b)=>a.t-b.t);const M=[];for(const n of out){const l=M[M.length-1];if(l&&n.t-l.t<.06){if(n.d>l.d){n.t=l.t;M[M.length-1]=n}continue}if(l&&l.t+l.d>n.t)l.d=n.t-l.t;if(l&&l.p===n.p&&n.t-l.t-l.d<.03&&l.d<.11){l.d=n.t+n.d-l.t;continue}M.push(n)}
   // bas: şarkının kendi bas notası, akora uymuyorsa akorun kökü
   const bass=[];for(let i=0;i<nb;i++){const a=F(beats[i]),b=F(beats[i+1]);let bp=0,bv=0,hit=0;for(let p=28;p<=52;p++){let s=0;for(let t=a;t<b;t++)s+=fr[t*88+p-21];s=s/(b-a||1)*(1-.012*(p-28));if(s>bv){bv=s;bp=p}for(let t=a-3;t<a+6;t++)if(t>=0)hit=Math.max(hit,on[t*88+p-21]||0)}

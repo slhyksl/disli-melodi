@@ -1,7 +1,7 @@
 /* Ortak müzik motoru: şarkıyı çözer, enstrüman seçer, eşlik yazar, gerçek enstrüman örnekleriyle çalar.
    Örnekler: FluidR3 GM (Frank Wen, CC BY 3.0), midi-js-soundfonts üzerinden. */
 const Muzik=(()=>{
-const BASE=new URL('.',document.currentScript.src).href,AD={piyano:'Piyano',gitar:'Gitar',celik:'Çelik telli gitar',flut:'Flüt',keman:'Keman',klarnet:'Klarnet',vibrafon:'Vibrafon',marimba:'Marimba',kutu:'Müzik kutusu',kalimba:'Kalimba',epiyano:'Elektrikli piyano',yaylilar:'Yaylılar',basgitar:'Bas gitar',kontrbas:'Kontrbas',arp:'Arp',davul:'Davul'};
+const BASE=new URL('.',document.currentScript.src).href,VER=new URL(document.currentScript.src).search,AD={piyano:'Piyano',gitar:'Gitar',celik:'Çelik telli gitar',flut:'Flüt',keman:'Keman',klarnet:'Klarnet',vibrafon:'Vibrafon',marimba:'Marimba',kutu:'Müzik kutusu',kalimba:'Kalimba',epiyano:'Elektrikli piyano',yaylilar:'Yaylılar',basgitar:'Bas gitar',kontrbas:'Kontrbas',arp:'Arp',davul:'Davul'};
 const SUS={flut:1,keman:1,klarnet:1,yaylilar:1},HOME={piyano:72,gitar:67,celik:67,flut:78,keman:74,klarnet:70,vibrafon:72,marimba:72,kutu:79,kalimba:74,epiyano:70,arp:72};
 let ctx=null,idx=null,wk=null;const bank={},wait={};
 const LEAD=['piyano','gitar','flut','keman','klarnet','vibrafon','marimba','kutu','kalimba','epiyano','arp'];
@@ -17,7 +17,7 @@ function hush(){const t=ctx?ctx.currentTime:0;for(const l of live)try{l.g.gain.c
 function fire(e,at,dest,k=1){if(live.length>400)live=live.filter(l=>l.e>ctx.currentTime);if(e.k==='davul')drum(e.i,at,e.v*k,dest);else play(e.i,e.p,at,e.d,e.v*k,dest)}
 /* ---- Çözümleme ---- */
 let run=0;
-function ask(msg,prog){const id=++run;if(wk){wk.terminate();wk.no?.(Error('iptal'))}return new Promise((ok,no)=>{wk=new Worker(BASE+'muzik-worker.js');const w=wk;w.no=no;const end=()=>{w.terminate();if(wk===w)wk=null};w.onerror=e=>{end();no(Error(e.message||'worker'))};w.onmessage=e=>{const d=e.data;if(id!==run)return;if(d.p!==undefined)prog?.(d.p);else if(d.warn)console.warn(d.warn);else{end();d.err?no(Error(d.err)):ok(d.r)}};w.postMessage(msg)})}
+function ask(msg,prog){const id=++run;if(wk){wk.terminate();wk.no?.(Error('iptal'))}return new Promise((ok,no)=>{wk=new Worker(BASE+'muzik-worker.js'+VER);const w=wk;w.no=no;const end=()=>{w.terminate();if(wk===w)wk=null};w.onerror=e=>{end();no(Error(e.message||'worker'))};w.onmessage=e=>{const d=e.data;if(id!==run)return;if(d.p!==undefined)prog?.(d.p);else if(d.warn)console.warn(d.warn);else{end();d.err?no(Error(d.err)):ok(d.r)}};w.postMessage(msg)})}
 async function analyze(b,prog,sens,max=90,rng,o){const D=Math.min(b.duration,max),R=(sr,ch)=>{const o=new OfflineAudioContext(ch,Math.ceil(D*sr),sr),s=o.createBufferSource();s.buffer=b;s.connect(o.destination);s.start();return o.startRendering()};
   const r=await R(16000,2),q=(await R(22050,1)).getChannelData(0),l=r.getChannelData(0),h=r.getChannelData(1),M=new Float32Array(l.length);let S=new Float32Array(l.length),e=0,m=1e-6;for(let i=0;i<l.length;i++){M[i]=(l[i]+h[i])/2;S[i]=(l[i]-h[i])/2;e+=S[i]*S[i];m=Math.max(m,Math.abs(M[i]))}for(let i=0;i<M.length;i++){M[i]/=m;S[i]/=m}if(e/M.length<1e-7)S=null;
   const x=Float32Array.from(q);let y=1e-6;for(const v of x)y=Math.max(y,Math.abs(v));for(let i=0;i<x.length;i++)x[i]*=.9/y;return ask({M,S,x,sens,rng,o},prog)}
