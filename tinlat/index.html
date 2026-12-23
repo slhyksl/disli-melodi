@@ -73,10 +73,12 @@ body.rec header,body.rec #seekw,body.rec #time{visibility:hidden}body.rec #cv{he
   <div id="objs"></div>
   <div id="set">
     <label><span>Hız <b id="spv"></b></span><input type="range" id="sp" min="50" max="150" step="5" value="100"></label>
-    <label><span>Davul sesi <b id="drv"></b></span><input type="range" id="dr" min="0" max="100" value="55"></label>
+    <label><span>Eşlik <b id="ekv"></b></span><input type="range" id="ek" min="0" max="100" value="70"></label>
+    <label><span>Davul sesi <b id="drv"></b></span><input type="range" id="dr" min="0" max="100" value="35"></label>
     <label><span>Davul temposu <b id="bpv"></b></span><input type="range" id="bp" min="50" max="200" step="0.1" value="120"></label>
     <label id="orw"><span>Şarkının aslı, altta <b id="orv"></b></span><input type="range" id="or" min="0" max="100" value="0"></label>
   </div>
+  <p id="ekw"></p>
   <p id="ornote" hidden>Şarkının aslı yalnızca hız %100 iken duyulur.</p>
   <div class="row tog"><button id="od">Bir oktav kalın</button><button id="ou">Bir oktav ince</button><button id="intro" aria-pressed="true">Girişte tıktan notaya</button><button id="loop" aria-pressed="false">Başa sar</button><button id="rec">Tam ekran sahne</button></div>
 </section>
@@ -98,8 +100,8 @@ body.rec header,body.rec #seekw,body.rec #time{visibility:hidden}body.rec #cv{he
   <p>Bu site için yazılmış ezgiler:</p><div class="row" id="samples"></div>
   <p id="msg" role="status"></p>
   <div id="re" hidden>
-    <label>Melodiyi nerede arasın?<select id="rng"><option value="48,84">Her yerde</option><option value="40,62">Kalın seslerde</option><option value="50,74">Orta seslerde</option><option value="62,90">İnce seslerde</option></select></label>
-    <label>Ne kadar nota alsın?<select id="sens"><option value=".55">Az, yalnız belirgin olanlar</option><option value=".38" selected>Normal</option><option value=".22">Çok, zayıf olanlar da</option></select></label>
+    <label>Melodiyi nerede arasın?<select id="rng"><option value="48,84">Her yerde</option><option value="48,64">Kalın seslerde</option><option value="50,74">Orta seslerde</option><option value="62,90">İnce seslerde</option></select></label>
+    <label>Ne kadar nota alsın?<select id="sens"><option value=".85">Az, yalnız belirgin olanlar</option><option value="0" selected>Normal</option><option value=".45">Çok, zayıf olanlar da</option></select></label>
     <button id="again">Melodiyi yeniden bul</button>
   </div>
   <label id="chw" hidden>Melodi hangi kanalda?<br><select id="ch"></select></label>
@@ -122,74 +124,10 @@ body.rec header,body.rec #seekw,body.rec #time{visibility:hidden}body.rec #cv{he
 </section>
 <section id="how"><div class="wrap"><h2>Sayılar nereden geliyor?</h2><p>Her notanın saniyede kaç titreşim olduğu bellidir. Site bu sayıdan geriye gidip nesnenin boyunu hesaplar. Ölçüler ideal nesneler içindir, gerçekte biraz oynar.</p>
 <dl><div><dt>Cetvel</dt><dd><strong>8156 ÷ boy²</strong>1 mm çelik cetvel. Boyu yarıya inince 4 kat hızlı titreşir.</dd></div><div><dt>Tel</dt><dd><strong>7150 ÷ boy</strong>65 cm'de La sesi veren tel. Yarısına basınca bir oktav incelir.</dd></div><div><dt>Bardak</dt><dd><strong>su arttıkça kalınlaşır</strong>Su cama ağırlık katar. Küçük bardak daha ince ses verir. Basitleştirilmiş model.</dd></div><div><dt>Boru</dt><dd><strong>975 000 ÷ boy²</strong>22 mm bakır boru, iki ucu serbest asılı.</dd></div></dl>
-<p style="margin-top:22px;font-size:14px">Türkü ve eski şarkı notaları: <a href="https://github.com/MTG/SymbTr" style="color:inherit">SymbTr</a>, M. Kemal Karaosmanoğlu, 2012 (CC BY-NC-SA 4.0, ticari kullanım yok). Biçimi değiştirildi, uzun eserler kısaltıldı. İngiliz-İrlanda ezgileri: <a href="https://github.com/jukedeck/nottingham-dataset" style="color:inherit">Nottingham</a> arşivi (GPL 3). Türkülerde komalar korunur.</p></div></section>
+<p style="margin-top:22px;font-size:14px">Türkü ve eski şarkı notaları: <a href="https://github.com/MTG/SymbTr" style="color:inherit">SymbTr</a>, M. Kemal Karaosmanoğlu, 2012 (CC BY-NC-SA 4.0, ticari kullanım yok). Biçimi değiştirildi, uzun eserler kısaltıldı. İngiliz-İrlanda ezgileri: <a href="https://github.com/jukedeck/nottingham-dataset" style="color:inherit">Nottingham</a> arşivi (GPL 3). Türkülerde komalar korunur. Eşlik sesleri: FluidR3 GM, Frank Wen (<a href="https://creativecommons.org/licenses/by/3.0/" style="color:inherit">CC BY 3.0</a>). Nota tanıma: <a href="https://github.com/spotify/basic-pitch-ts" style="color:inherit">Basic Pitch</a>, Spotify (Apache 2.0).</p></div></section>
 
+<script src="../muzik.js"></script>
 <script>
-/* ---- Melodi bulucu: worker içinde çalışır, dışarıya bağımlılığı yoktur ---- */
-function analyze(M,S,sr,lo,hi,sens,progress){
-  const N=2048,H=256,nf=Math.max(1,Math.floor((M.length-N)/H)+1),half=N/2;
-  const win=new Float32Array(N),cs=new Float32Array(half),sn=new Float32Array(half),rev=new Uint16Array(N);
-  for(let i=0;i<N;i++){win[i]=.5-.5*Math.cos(2*Math.PI*i/N);let r=0;for(let b=0;b<11;b++)if(i>>b&1)r|=1<<10-b;rev[i]=r}
-  for(let i=0;i<half;i++){cs[i]=Math.cos(2*Math.PI*i/N);sn[i]=-Math.sin(2*Math.PI*i/N)}
-  const R=3,P=(hi-lo)*R+1,sal=new Float32Array(nf*P),flux=new Float32Array(nf),re=new Float32Array(N),im=new Float32Array(N),mag=new Float32Array(half),prev=new Float32Array(half);
-  const top=Math.min(half-2,Math.floor(5000*N/sr)),bot=Math.max(2,Math.floor(70*N/sr));
-  for(let t=0;t<nf;t++){
-    const o=t*H;
-    for(let i=0;i<N;i++){const j=rev[i];re[j]=(M[o+i]||0)*win[i];im[j]=S?(S[o+i]||0)*win[i]:0}
-    for(let s=2;s<=N;s<<=1){const h=s>>1,st=N/s;for(let i=0;i<N;i+=s)for(let k=0;k<h;k++){const a=i+k,b=a+h,c=cs[k*st],d=sn[k*st],x=re[b]*c-im[b]*d,y=re[b]*d+im[b]*c;re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y}}
-    let fl=0;
-    for(let k=1;k<half;k++){
-      const q=N-k,mr=(re[k]+re[q])/2,mi=(im[k]-im[q])/2,m=Math.sqrt(mr*mr+mi*mi);let v=m;
-      if(S){const a=(im[k]+im[q])/2,b=(re[q]-re[k])/2,s2=Math.sqrt(a*a+b*b);v=m*m/(m+s2+1e-9)} // ortadaki sesi öne çıkar
-      const l=Math.log1p(m*20);if(l>prev[k])fl+=l-prev[k];prev[k]=l;mag[k]=v}
-    flux[t]=fl;
-    const row=t*P;
-    for(let k=bot;k<top;k++){
-      const b=mag[k];if(b<1e-3||b<=mag[k-1]||b<mag[k+1])continue;
-      const a=mag[k-1],c=mag[k+1],d=.5*(a-c)/(a-2*b+c||1),f=(k+d)*sr/N,amp=Math.pow(b,.6);
-      let w=1;
-      for(let h=1;h<=8;h++,w*=.8){const p=(69+12*Math.log2(f/h/440)-lo)*R;if(p<-1)break;const c0=Math.round(p);
-        for(let j=c0-2;j<=c0+2;j++)if(j>=0&&j<P){const e=(j-p)/1.2;sal[row+j]+=amp*w*Math.exp(-e*e)}}}
-    if(progress&&t%400===0)progress(.8*t/nf)}
-  // Alt oktav hayaletlerini bastır: temel sesi zayıf olan adayları kıs
-  const mx=new Float32Array(nf);for(let t=0;t<nf;t++){let m=0;for(let p=0;p<P;p++)m=Math.max(m,sal[t*P+p]);mx[t]=m}
-  const ref=Float32Array.from(mx).sort()[Math.floor(nf*.9)]||1;
-  // Viterbi: en akıcı ses yolu + sessizlik durumu
-  const U=P,J=12*R;let cur=new Float32Array(P+1),nx=new Float32Array(P+1);const back=new Int16Array(nf*(P+1)),pen=new Float32Array(J+1);
-  for(let j=0;j<=J;j++)pen[j]=j<=1?0:.12+.022*j;
-  for(let t=0;t<nf;t++){
-    let bv=-1e9,bi=U;for(let p=0;p<=P;p++)if(cur[p]>bv){bv=cur[p];bi=p}
-    for(let p=0;p<P;p++){let v=cur[U]-.25,b=U;const a=Math.max(0,p-J),z=Math.min(P-1,p+J);
-      for(let q=a;q<=z;q++){const x=cur[q]-pen[q>p?q-p:p-q];if(x>v){v=x;b=q}}
-      nx[p]=v+sal[t*P+p]/ref;back[t*(P+1)+p]=b}
-    if(bi!==U&&bv-.25>cur[U]){nx[U]=bv-.25+sens;back[t*(P+1)+U]=bi}else{nx[U]=cur[U]+sens;back[t*(P+1)+U]=U}
-    [cur,nx]=[nx,cur];if(t%500===0){const m=Math.max(...cur);for(let p=0;p<=P;p++)cur[p]-=m}
-    if(progress&&t%1000===0)progress(.8+.2*t/nf)}
-  const path=new Float32Array(nf).fill(-1),en=new Float32Array(nf);let s=0;for(let p=1;p<=P;p++)if(cur[p]>cur[s])s=p;
-  for(let t=nf-1;t>=0;t--){if(s!==U){path[t]=lo+s/R;en[t]=sal[t*P+s]/ref}s=back[t*(P+1)+s]}
-  let cx=0,cy=0;for(const p of path)if(p>=0){cx+=Math.cos(2*Math.PI*p);cy+=Math.sin(2*Math.PI*p)}
-  const tune=Math.atan2(cy,cx)/(2*Math.PI);
-  // Notalara böl
-  const q=new Int16Array(nf);for(let t=0;t<nf;t++){if(path[t]<0){q[t]=-1;continue}const w=[];for(let j=-3;j<=3;j++){const v=path[t+j];if(v>=0)w.push(v)}w.sort((a,b)=>a-b);q[t]=Math.round(w[w.length>>1]-tune)}
-  let seg=[];for(let t=0;t<nf;t++){const l=seg[seg.length-1];if(l&&l.p===q[t])l.b=t+1;else seg.push({p:q[t],a:t,b:t+1})}
-  const MINF=5;
-  for(let i=0;i<seg.length;i++){const g=seg[i];if(g.p<0||g.b-g.a>=MINF)continue;const L=seg[i-1],Rr=seg[i+1];
-    if(L&&L.p>=0&&Math.abs(L.p-g.p)<=2){L.b=g.b;g.p=-2}else if(Rr&&Rr.p>=0&&Math.abs(Rr.p-g.p)<=2){Rr.a=g.a;g.p=-2}else g.p=-1}
-  seg=seg.filter(g=>g.p>=0);
-  const mer=[];for(const g of seg){const l=mer[mer.length-1];if(l&&l.p===g.p&&g.a-l.b<=3)l.b=g.b;else mer.push(g)}
-  let fm=0;for(const f of flux)fm+=f/nf;const notes=[],sec=t=>(t*H+N/2)/sr;
-  for(const g of mer){ // aynı sesin tekrar vuruluşu
-    let st=g.a,mn=1e9,pk=0;const cut=[g.a],hit=t=>{let m=0;for(let j=t-3;j<=t+7;j++)m=Math.max(m,flux[j]||0);return m>fm*2};
-    for(let t=g.a+2;t<g.b-4;t++){if(en[t]>pk){pk=en[t];mn=pk}mn=Math.min(mn,en[t]);if(t-st>=8&&pk>mn*1.25&&en[t+4]>mn*1.25&&en[t+4]-mn>.1&&hit(t)){cut.push(t+1);st=t+1;mn=1e9;pk=0;t+=4}}
-    cut.push(g.b);
-    for(let i=0;i<cut.length-1;i++){const d=(cut[i+1]-cut[i])*H/sr;if(d>=.07)notes.push({t:Math.max(0,sec(cut[i])),d,p:g.p})}}
-  // Tempo
-  let mean=0;for(const f of flux)mean+=f;mean/=nf;let best=-1,bpm=120,ph=0;const fr=sr/H;
-  const comp=per=>{let a=0,b=0,c=1,s2=0;const w=2*Math.PI/per,cw=Math.cos(w),sw=Math.sin(w);for(let t=0;t<nf;t++){const f=flux[t]-mean;a+=f*c;b+=f*s2;const n=c*cw-s2*sw;s2=s2*cw+c*sw;c=n}return[Math.hypot(a,b),Math.atan2(b,a)]};
-  const step=Math.max(.04,Math.min(.5,20/(nf/fr)));
-  for(let b=70;b<175;b+=step){const per=fr*60/b,x=comp(per),y=comp(per/2),g=Math.log2(b/112),v=(x[0]+.6*y[0])*Math.exp(-g*g*1.2);if(v>best){best=v;bpm=b;ph=((x[1]/(2*Math.PI)*per%per)+per)%per}}
-  return{notes,bpm,phase:sec(ph)%(60/bpm)}
-}
 function parseMidi(buf){
   const d=new DataView(buf),str=(o,n)=>{let s='';for(let i=0;i<n;i++)s+=String.fromCharCode(d.getUint8(o+i));return s};
   let o=0;if(str(0,4)==='RIFF')o=20;if(str(o,4)!=='MThd')throw Error('midi');
@@ -233,7 +171,7 @@ const SM=[
  mk('Çarşı içi',104,'62:4 63:2 66:2 67:4 66:2 63:2 66:3 67:1 69:2 67:2 66:4 63:2 62:2 69:2 70:2 69:2 67:2 66:2 67:2 69:4 67:1 66:1 67:1 66:1 63:4 62:6 -:2 74:4 72:2 70:2 69:4 70:2 72:2 70:2 69:2 67:2 66:2 67:4 69:4 66:2 67:1 66:1 63:2 66:2 63:2 62:2 60:2 63:2 62:8'),
  mk('Sisli koridor',84,'64:4 67:2 70:2 69:6 -:2 63:4 66:2 69:2 68:6 -:2 64:2 71:2 70:2 67:2 68:2 63:2 64:4 75:2 74:2 70:2 71:2 67:4 63:4 64:1 67:1 71:1 75:1 76:4 74:2 70:2 71:4 68:2 63:2 64:8')];
 // ---- Durum
-let song=SM[0],notes=[],beats=[],obj='ruler',oct=0,speed=1,pos=0,playing=false,sel=-1,undo=[],raw=null,chans=null,ctx,master,drumG,origG,t0=0,ni=0,bi=0,origSrc=null,live=[],inT=0,cur=null,hit=-9,shown=null,intro=[],dur=1;
+let song=SM[0],notes=[],beats=[],obj='ruler',oct=0,speed=1,pos=0,playing=false,sel=-1,undo=[],raw=null,chans=null,ctx,master,drumG,origG,t0=0,ni=0,bi=0,origSrc=null,live=[],ek=[],ei=0,ekG=null,ekN=0,ekI=[],ekW='',tune=0,inT=0,cur=null,hit=-9,shown=null,intro=[],dur=1;
 const cache=new Map();
 const st=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('tinlat-'+k));localStorage.setItem('tinlat-'+k,JSON.stringify(v))}catch{return null}};
 // ---- Ses
@@ -241,11 +179,11 @@ let keep=null;
 function unmute(){if(!keep){const n=4000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
   keep=document.createElement('audio');keep.setAttribute('playsinline','');keep.setAttribute('x-webkit-airplay','deny');keep.loop=true;keep.src='data:audio/wav;base64,'+btoa(String.fromCharCode(...b))}
   if(keep.paused)keep.play().catch(()=>{})}
-function audio(){unmute();if(!ctx){try{navigator.audioSession.type='playback'}catch{}ctx=new(window.AudioContext||window.webkitAudioContext)();const c=ctx.createDynamicsCompressor();c.threshold.value=-14;c.connect(ctx.destination);master=ctx.createGain();master.gain.value=.9;master.connect(c);drumG=ctx.createGain();drumG.connect(c);origG=ctx.createGain();origG.connect(c);vols();
+function audio(){unmute();if(!ctx){try{navigator.audioSession.type='playback'}catch{}ctx=new(window.AudioContext||window.webkitAudioContext)();const c=ctx.createDynamicsCompressor();c.threshold.value=-14;c.connect(ctx.destination);master=ctx.createGain();master.gain.value=.9;master.connect(c);drumG=ctx.createGain();drumG.connect(c);origG=ctx.createGain();origG.connect(c);ekG=ctx.createGain();ekG.connect(c);Muzik.init(ctx);vols();
   const sr=ctx.sampleRate,mkb=(d,f)=>{const b=ctx.createBuffer(1,sr*d,sr),a=b.getChannelData(0);let s=0;for(let i=0;i<a.length;i++)a[i]=f(i/sr);return b};let ph=0,z=0;
   ctx.dr={k:mkb(.32,t=>{ph+=2*Math.PI*(46+110*Math.exp(-t*32))/sr;return Math.sin(ph)*Math.exp(-t*11)+(t<.003?.4:0)}),s:mkb(.2,t=>{const n=Math.random()*2-1;return(n*.55+Math.sin(2*Math.PI*190*t)*.4)*Math.exp(-t*22)}),h:mkb(.06,t=>{const n=Math.random()*2-1,v=n-z;z=n;return v*.28*Math.exp(-t*75)})}}
   if(ctx.state!=='running')ctx.resume();return ctx}
-function vols(){if(!ctx)return;drumG.gain.value=$('dr').value/100*.9;origG.gain.value=speed===1?$('or').value/100:0}
+function vols(){if(!ctx)return;ekG.gain.value=$('ek').value/100*.85;drumG.gain.value=$('dr').value/100*.9;origG.gain.value=speed===1?$('or').value/100:0}
 function tone(o,f){const key=o+f.toFixed(1);let b=cache.get(key);if(b)return b;
   const sr=ctx.sampleRate,D=o==='glass'?1.9:o==='pipe'?2.4:1.3,n=Math.floor(sr*D),a=new Float32Array(n),pt=[];
   if(o==='ruler'){const K=Math.min(150,Math.floor(5200/f));for(let k=1;k<=K;k++)pt.push([k,1/k**(f<60?.35:.85),2.6+k*f/420]);pt.push([6.27,.25,30])}
@@ -255,22 +193,23 @@ function tone(o,f){const key=o+f.toFixed(1);let b=cache.get(key);if(b)return b;
   for(const[r,A,dc]of pt){const w=2*Math.PI*f*r/sr;if(w>2.8)continue;const e=Math.exp(-dc/sr),c=2*Math.cos(w)*e,e2=e*e;let y1=0,y2=-A*Math.sin(w)/e;if(o==='ruler'&&f<60){y1=A;y2=A*Math.cos(w)/e}for(let i=0;i<n;i++){a[i]+=y1;const y=c*y1-e2*y2;y2=y1;y1=y}}
   let m=0;for(const v of a)m=Math.max(m,Math.abs(v));const at=sr*(o==='glass'?.006:.0015),rl=sr*.05;for(let i=0;i<n;i++)a[i]*=.62/m*Math.min(1,i/at,(n-i)/rl);
   b=ctx.createBuffer(1,n,sr);b.copyToChannel(a,0);if(cache.size>160)cache.delete(cache.keys().next().value);cache.set(key,b);return b}
-function pluck(f,at,d){const damp=obj==='ruler'||obj==='string';if(damp)for(const v of live)if(v.end>at){v.g.gain.setTargetAtTime(0,at,.012);v.end=at}
+function pluck(f,at,d){f*=2**(tune/12);const damp=obj==='ruler'||obj==='string';if(damp)for(const v of live)if(v.end>at){v.g.gain.setTargetAtTime(0,at,.012);v.end=at}
   const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=tone(obj,f);s.connect(g);g.connect(master);s.start(at);const end=at+(damp?Math.max(d+.12,.25):3);if(damp)g.gain.setTargetAtTime(0,end,.05);
   live=live.filter(v=>v.stop>ctx.currentTime);live.push({s,g,end,stop:at+3})}
 function drum(b,at,v){const s=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=v;s.buffer=ctx.dr[b];s.connect(g);g.connect(drumG);s.start(at);live.push({s,g,end:0,stop:at+.4})}
-function hush(){for(const v of live)try{v.s.stop()}catch{}live=[];if(origSrc){try{origSrc.stop()}catch{}origSrc=null}}
+function hush(){Muzik.hush();for(const v of live)try{v.s.stop()}catch{}live=[];if(origSrc){try{origSrc.stop()}catch{}origSrc=null}}
 const lat=()=>Math.min(.25,ctx?.outputLatency||0),now=()=>playing?Math.max(0,(ctx.currentTime-t0-lat())*speed):pos;
 const INTRO=[9.06,14.2,25,41,67,105,155,220];
 function start(){audio();if(!notes.length)return;if(pos>=dur-.05)pos=0;hush();
   for(const p of new Set(notes.map(n=>n.p)))tone(obj,fOf(p+oct*12));
   let lead=.12;intro=[];if(pos===0&&obj==='ruler'&&$('intro').ariaPressed==='true'){INTRO.forEach((f,i)=>{const at=ctx.currentTime+.12+i*.85;pluck(f,at,.7);intro.push({f,at})});lead+=INTRO.length*.85}
-  t0=ctx.currentTime+lead-pos/speed;ni=notes.findIndex(n=>n.t>=pos-.02);if(ni<0)ni=notes.length;bi=0;while(bi<beats.length&&beats[bi]<pos-.01)bi++;
+  t0=ctx.currentTime+lead-pos/speed;ni=notes.findIndex(n=>n.t>=pos-.02);if(ni<0)ni=notes.length;bi=0;while(bi<beats.length&&beats[bi]<pos-.01)bi++;ei=0;while(ei<ek.length&&ek[ei].t<pos-.01)ei++;if(ek.length)Muzik.load(ekI).catch(()=>{});
   if(raw?.buf){origSrc=ctx.createBufferSource();origSrc.buffer=raw.buf;origSrc.connect(origG);origSrc.playbackRate.value=speed;origSrc.start(ctx.currentTime+lead,Math.min(pos,raw.buf.duration))}
   playing=true;$('play').textContent='Durdur';sched()}
 function stop(end){if(!playing)return;pos=end?0:Math.min(dur,now());playing=false;hush();keep?.pause();intro=[];$('play').textContent='Çal';if(end&&$('loop').ariaPressed==='true')start()}
 function sched(){if(!playing)return;const T=(ctx.currentTime-t0+.22)*speed;
   while(ni<notes.length&&notes[ni].t<T){const n=notes[ni++],at=t0+n.t/speed;if(at>ctx.currentTime-.05)pluck(fOf(n.p+oct*12),Math.max(ctx.currentTime,at),n.d/speed)}
+  while(ei<ek.length&&ek[ei].t<T){const e=ek[ei++],at=t0+e.t/speed;if(at>ctx.currentTime-.05)Muzik.fire({...e,d:e.d/speed},Math.max(ctx.currentTime,at),ekG)}
   while(bi<beats.length-1&&beats[bi]<T&&beats[bi]<dur-.5){const a=beats[bi],w=beats[bi+1]-a,cy=song.cyc||4,m=cy===4?bi%4:bi%cy?1:0,X=(b,u,v)=>{const at=t0+(a+w*u)/speed;if(at>=ctx.currentTime)drum(b,at,v)};const u=song.sub?song.sub[bi%cy]:2;for(let k=0;k<u;k++)X('h',k/u,k%2?1:.7);if(m===0||m===2)X('k',m?.5:0,1);if(m===0&&cy===4&&!song.sub)X('k',.75,.7);if(m%2)X('s',0,cy===4?.9:.5);if(m===3)X('h',.75,.6);bi++}
   if((ctx.currentTime-t0)*speed>dur)stop(true)}
 setInterval(sched,40);
@@ -354,11 +293,15 @@ $('eb').onclick=e=>{const k=e.target.dataset.e;if(!k)return;const n=notes[sel];
   if(k==='sp'){n.d/=2;notes.push({t:n.t+n.d,d:n.d,p:n.p})}if(k==='del'){notes.splice(sel,1);sel=-1}
   if(k==='add'){const T=now(),q=notes.filter(x=>x.t<=T).at(-1)||notes[0],x={t:T,d:.3,p:q?.p??67};notes.push(x);sel=notes.length-1}
   if((k==='up'||k==='dn'||k==='add')&&notes[sel])beep(notes[sel]);changed()};
+// ---- Eşlik: şarkının akorları ve bası, ortak müzik motorundan
+async function mkEk(s){const id=++ekN;ek=[];ei=0;tune=s.arr?.tune||0;ekW='';if(!s.notes.length)return;let a=s.arr;try{a??=await Muzik.fromNotes(s.notes,s.sub?null:s.beats)}catch{return}if(id!==ekN)return;
+  const p=Muzik.plan(a,{lead:'piyano'});ek=p.ev.filter(e=>e.k!=='davul');ekI=[...new Set(ek.map(e=>e.i))];ekW=[...new Set(p.parts.slice(1).map(q=>q.i))].filter(i=>i!=='davul').map(i=>Muzik.AD[i]).join(', ')+(p.info?'. '+p.info:'');$('ekw').textContent=ekW;
+  if(ctx)Muzik.load(ekI).catch(()=>{});if(playing){const T=(ctx.currentTime-t0+.3)*speed;ei=ek.findIndex(e=>e.t>T);if(ei<0)ei=ek.length}}
 // ---- Şarkı yükleme
-function load(s,keep){stop();song=s;notes=s.notes.map(n=>({...n}));beats=s.beats;pos=0;sel=-1;undo=[];shown=null;zoom=0;if(!keep){oct=0;if(notes.length){const m=notes.map(n=>n.p).sort((a,b)=>a-b)[notes.length>>1];while(m+oct*12<58)oct++;while(m+oct*12>79)oct--}}
-  $('name').textContent=s.name;$('bp').value=s.bpm||120;$('bpv').textContent=num(+$('bp').value,1);roll.scrollLeft=0;$('orw').hidden=!raw?.buf;$('bp').closest('label').hidden=!!s.sub||!s.beats.length;$('re').hidden=!raw;$('chw').hidden=!chans;$('rm').hidden=!s.id;changed(true);for(const b of $('samples').children)b.ariaPressed=String(b.textContent===s.name)}
+function load(s,keep){stop();song=s;$('ekw').textContent='';notes=s.notes.map(n=>({...n}));beats=s.beats;pos=0;sel=-1;undo=[];shown=null;zoom=0;if(!keep){oct=0;if(notes.length){const m=notes.map(n=>n.p).sort((a,b)=>a-b)[notes.length>>1];while(m+oct*12<58)oct++;while(m+oct*12>79)oct--}}
+  mkEk(s);$('name').textContent=s.name;$('bp').value=s.bpm||120;$('bpv').textContent=num(+$('bp').value,1);roll.scrollLeft=0;$('orw').hidden=!raw?.buf;$('bp').closest('label').hidden=!!s.sub||!s.beats.length;$('re').hidden=!raw;$('chw').hidden=!chans;$('rm').hidden=!s.id;changed(true);for(const b of $('samples').children)b.ariaPressed=String(b.textContent===s.name)}
 const busy=(m,p)=>{$('busy').hidden=!m;if(m)$('bmsg').textContent=m;$('bar').firstChild.style.width=(p||0)*100+'%'};
-let wk=null,job=0,fin=null,batch=0;const endRun=()=>{const f=fin;fin=null;f?.()};
+let job=0,fin=null,batch=0;const endRun=()=>{const f=fin;fin=null;f?.()};
 // ---- Kendi şarkıların: yalnız notalar saklanır, ses dosyası saklanmaz
 let mine=[];const dbP=new Promise((ok,no)=>{const q=indexedDB.open('tinlat',1);q.onupgradeneeded=()=>q.result.createObjectStore('s',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=no}).catch(()=>null);
 const dbDo=async(f,m='readwrite')=>{const d=await dbP;if(!d)return null;return new Promise(ok=>{const q=f(d.transaction('s',m).objectStore('s'));q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})};
@@ -368,19 +311,17 @@ const strip=x=>({id:x.id,t:x.t,s:x.s,notes:x.notes,bpm:x.bpm,ph:x.ph,beats:x.bea
 function putMine(){let x=mine.find(m=>m.id===song.id);if(!x){x=idx({id:song.id,t:song.name,s:'Senin şarkın'});mine.unshift(x);cntM()}x.notes=notes.map(n=>({...n}));x.bpm=song.bpm;x.ph=beats[0]||0;x.beats=song.var?[...beats]:null;clearTimeout(x.tm);x.tm=setTimeout(()=>dbDo(o=>o.put(strip(x))),200)}
 const idFor=n=>mine.find(m=>m.t===n)?.id||'m'+Date.now()+Math.random().toString(36).slice(2,6);
 $('rm').onclick=()=>{const id=song.id;if(!id)return;const x=mine.find(m=>m.id===id);clearTimeout(x?.tm);mine=mine.filter(m=>m.id!==id);song.id=null;save();dbDo(o=>o.delete(id));cntM();$('rm').hidden=true;$('msg').textContent='Listenden silindi.'};
-const halt=()=>{job++;batch++;wk?.terminate();busy();endRun()};
+const halt=()=>{job++;batch++;Muzik.cancel();busy();endRun()};
 function run(){const id=++job;endRun();return new Promise(ok=>{fin=ok;run2(id)})}
-function run2(id){wk?.terminate();const[a,b]=$('rng').value.split(',').map(Number),url=URL.createObjectURL(new Blob([analyze.toString()+';onmessage=e=>{const d=e.data;postMessage({r:analyze(d.M,d.S,d.sr,d.a,d.b,d.s,p=>postMessage({p}))})}'],{type:'text/javascript'}));
-  busy('Melodi aranıyor…',0);wk=new Worker(url);wk.onerror=()=>{setTimeout(endRun);busy();$('msg').textContent='Melodi aranırken bir hata oldu. Daha kısa bir dosyayla dene.'};
-  wk.onmessage=e=>{if(id!==job)return;if(e.data.p!==undefined)return busy('Melodi aranıyor…',e.data.p);setTimeout(endRun);busy();wk.terminate();URL.revokeObjectURL(url);const r=e.data.r;if(!r.notes.length){$('msg').textContent='Belirgin bir melodi bulunamadı. "Çok, zayıf olanlar da" seçip yeniden dene.';$('re').hidden=false;return}
-    load({id:idFor(raw.name),name:raw.name,notes:r.notes,bpm:r.bpm,beats:grid(r.bpm,r.phase,raw.buf.duration)});$('msg').textContent=num(r.notes.length)+' nota bulundu. Yukarıdan çal, yanlış olanları aşağıda düzelt.'};
-  wk.postMessage({M:raw.M,S:raw.S,sr:16000,a,b,s:+$('sens').value})}
+async function run2(id){busy('Şarkı çözülüyor…',0);try{const r=await Muzik.analyze(raw.buf,p=>{if(id===job)busy('Şarkı çözülüyor…',p)},+$('sens').value,720,$('rng').value.split(',').map(Number));if(id!==job)return;busy();
+  if(r.notes.length<2)$('msg').textContent='Belirgin bir melodi bulunamadı. "Çok, zayıf olanlar da" seçip yeniden dene.',$('re').hidden=false;
+  else{const bt=r.beats;while(bt.length&&bt[bt.length-1]<raw.buf.duration+2)bt.push(bt[bt.length-1]+60/r.bpm);load({id:idFor(raw.name),name:raw.name,notes:r.notes.map(n=>({t:n.t,d:n.d,p:n.p})),bpm:r.bpm,beats:bt,var:1,arr:r});$('msg').textContent=num(r.notes.length)+' nota bulundu. Yukarıdan çal, yanlış olanları aşağıda düzelt.'}}
+  catch(e){if(id===job){busy();$('msg').textContent='Şarkı çözülürken bir hata oldu. Daha kısa bir dosyayla dene.'}}if(id===job)endRun()}
 async function open(file){if(!file)return;audio();stop();$('msg').textContent='';const name=file.name.replace(/\.[^.]+$/,'');busy('Dosya okunuyor…',.05);
   try{const buf=await file.arrayBuffer(),h=String.fromCharCode(...new Uint8Array(buf,0,Math.min(4,buf.byteLength)));
     if(h==='MThd'||/\.midi?$/i.test(file.name)){const m=parseMidi(buf);job++;raw=null;chans=m;$('ch').replaceChildren(...m.list.map((c,i)=>new Option((i+1)+'. seçenek, '+c.notes.length+' nota',i)));pick(0,name);busy();$('msg').textContent='MIDI okundu, notalar dosyadan aynen alındı.';return}
     const b=await ctx.decodeAudioData(buf);if(b.duration>720){busy();$('msg').textContent='Bu dosya 12 dakikadan uzun. Daha kısa bir parça yükle.';return}if(b.duration<.6)throw 0;
-    busy('Dosya okunuyor…',.5);const oc=new OfflineAudioContext(2,Math.ceil(b.duration*16000),16000),s=oc.createBufferSource();s.buffer=b;s.connect(oc.destination);s.start();const r=await oc.startRendering(),l=r.getChannelData(0),q=r.getChannelData(1),M=new Float32Array(l.length);let S=new Float32Array(l.length),e=0,mx=1e-6;for(let i=0;i<l.length;i++){M[i]=(l[i]+q[i])/2;S[i]=(l[i]-q[i])/2;e+=S[i]*S[i];mx=Math.max(mx,Math.abs(M[i]))}for(let i=0;i<M.length;i++){M[i]/=mx;S[i]/=mx}if(e/M.length<1e-7)S=null;
-    raw={buf:b,M,S,name};chans=null;await run()}
+    raw={buf:b,name};chans=null;await run()}
   catch(e){busy();$('msg').textContent='Bu dosya açılamadı. MP3, WAV, M4A ya da MIDI dosyası yükle.'}
   finally{$('file').value='';if($('msg').textContent)$('songs').scrollIntoView({block:'nearest'})}}
 function pick(i,name){const c=chans.list[i],b=chans.beats,w=b.length>1?60/((b.at(-1)-b[0])/(b.length-1)):120;const s={id:idFor(name),name,notes:c.notes,bpm:w,beats:b.length?b:grid(120,0,999),var:1};load(s)}
@@ -440,14 +381,14 @@ $('play').onclick=()=>playing?stop():start();$('recx').onclick=()=>{document.bod
 addEventListener('keydown',e=>{if(e.key==='Escape')$('recx').click();if(/^(INPUT|SELECT|BUTTON)$/.test(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('play').click()}if((e.ctrlKey||e.metaKey)&&e.key==='z'&&undo.length)$('eb').lastChild.click();if(e.key==='Delete'&&sel>=0)$('eb').querySelector('[data-e=del]').click()});
 for(const i of['intro','loop'])$(i).onclick=()=>$(i).ariaPressed=String($(i).ariaPressed!=='true');
 const oc=d=>{if(notes.some(n=>n.p+(oct+d)*12<36||n.p+(oct+d)*12>100))return;const w=playing;if(w)stop();oct+=d;shown=null;zoom=0;save();if(w)start()};$('od').onclick=()=>oc(-1);$('ou').onclick=()=>oc(1);
-let drag=false;$('seek').oninput=()=>{drag=true};$('seek').onchange=()=>{drag=false;reseek($('seek').value/1000*dur);dirty=true};
-const lab=()=>{$('spv').textContent='%'+$('sp').value;$('drv').textContent='%'+$('dr').value;$('orv').textContent='%'+$('or').value;$('ornote').hidden=!(raw?.buf&&speed!==1&&+$('or').value)};
-$('sp').oninput=()=>{const w=playing;if(w)stop();speed=$('sp').value/100;vols();lab();if(w)start()};$('dr').oninput=$('or').oninput=()=>{vols();lab()};
-$('bp').oninput=()=>{const b=+$('bp').value;$('bpv').textContent=num(b,1);const ph=beats[0]||0,T=playing?(ctx.currentTime-t0+.22)*speed:0;beats=grid(b,ph,Math.max(dur,raw?.buf?.duration||0));song.bpm=b;song.var=0;bi=beats.findIndex(x=>x>T);if(bi<0)bi=beats.length;save();dirty=true};
+let ekT=0;let drag=false;$('seek').oninput=()=>{drag=true};$('seek').onchange=()=>{drag=false;reseek($('seek').value/1000*dur);dirty=true};
+const lab=()=>{$('spv').textContent='%'+$('sp').value;$('drv').textContent='%'+$('dr').value;$('ekv').textContent='%'+$('ek').value;$('orv').textContent='%'+$('or').value;$('ornote').hidden=!(raw?.buf&&speed!==1&&+$('or').value)};
+$('sp').oninput=()=>{const w=playing;if(w)stop();speed=$('sp').value/100;vols();lab();if(w)start()};$('ek').oninput=$('dr').oninput=$('or').oninput=()=>{vols();lab()};
+$('bp').oninput=()=>{const b=+$('bp').value;$('bpv').textContent=num(b,1);const ph=beats[0]||0,T=playing?(ctx.currentTime-t0+.22)*speed:0;beats=grid(b,ph,Math.max(dur,raw?.buf?.duration||0));song.bpm=b;song.var=0;song.arr=null;clearTimeout(ekT);ekT=setTimeout(()=>mkEk({...song,notes,beats,arr:null}),500);bi=beats.findIndex(x=>x>T);if(bi<0)bi=beats.length;save();dirty=true};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
 const sv=st('son');if(sv?.notes?.length&&OB[sv.obj]){oct=sv.oct||0;setObj(sv.obj);oct=sv.oct||0;load({id:sv.id,name:sv.name,notes:sv.notes,bpm:sv.bpm,beats:sv.var||grid(sv.bpm||120,sv.ph||0,sv.notes.at(-1).t+3),var:!!sv.var,cyc:sv.cyc,sub:sv.sub},true)}else{load({...SM[0]});setObj('ruler')}
 lab();eb();requestAnimationFrame(frame);
-window.tinlat={open,search:q=>search(q).map(x=>x.t),lib:libP,get s(){return{notes,beats,bpm:song.bpm,playing,pos:now(),oct,dur}}};
+window.tinlat={get ek(){return{n:ek.length,ekW,tune,i:ekI}},open,search:q=>search(q).map(x=>x.t),lib:libP,get s(){return{notes,beats,bpm:song.bpm,playing,pos:now(),oct,dur}}};
 }
 </script>
 </body>
