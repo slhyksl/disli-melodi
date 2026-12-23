@@ -54,14 +54,14 @@ function beatsOf(flux,nf,FPS){ // tempo: özilinti, vuruş: dinamik programlama
   let e=nf-1;for(let t=Math.max(0,Math.floor(nf-L*1.2));t<nf;t++)if(C[t]>C[e])e=t;const r=[];for(let t=e;t>=0;t=B[t])r.push(t/FPS);r.reverse();
   while(r[0]>60/bp*.9)r.unshift(r[0]-60/bp);while(r[r.length-1]<nf/FPS-60/bp*.5)r.push(r[r.length-1]+60/bp);return{bpm:bp,beats:r}}
 function chroma(fr,a,b,lo,hi,skip){const c=new Float32Array(12);for(let t=a;t<b;t++)for(let p=lo;p<=hi;p++){const v=fr[t*88+p-21];if(v>.18)c[p%12]+=v*(skip&&skip[t]===p?.35:1)}return c}
-function arrange(mel,sl,fr,on,nf,FPS,given){
+function arrange(mel,sl,fr,on,nf,FPS,given,bare){
   const all=chroma(fr,0,nf,33,84),low=chroma(fr,0,nf,28,50);for(const n of mel)all[n.p%12]+=n.d*FPS*.5;for(let i=0;i<12;i++)all[i]+=.6*low[i];let key=keyOf(all);const inK=p=>SCL[key.m].includes(((p-key.r)%12+12)%12)||(key.m&&((p-key.r)%12+12)%12===11);
   const{bpm,beats}=given&&given.length>4?{beats:given,bpm:60*(given.length-1)/(given[given.length-1]-given[0])}:beatsOf(sl.flux,nf,FPS),line=new Int16Array(nf);for(const n of mel)for(let t=Math.floor(n.t*FPS);t<(n.t+n.d)*FPS&&t<nf;t++)line[t]=n.p;
   // akorlar: vuruş başına 24 aday, Viterbi
   const nb=beats.length-1,F=t=>Math.max(0,Math.min(nf,Math.round(t*FPS))),St=[];for(let r=0;r<12;r++)for(let m=0;m<2;m++)St.push([r,m]);
-  const dia=St.map(([r,m])=>{const t=[r,r+(m?3:4),r+7].filter(inK).length;return t===3?.09:t===2?-.02:-.14});let c=new Float32Array(24);const bk=[];const cost=new Float32Array(24).fill(0);
+  const dia=St.map(([r,m])=>{const t=[r,r+(m?3:4),r+7].filter(inK).length;if(!bare)return t===3?.09:t===2?-.02:-.14;const g=((r-key.r)%12+12)%12;return t<3&&!(key.m&&g===7&&!m)?-.5:g===0?.16:g===5||g===7?.12:0});let c=new Float32Array(24);const bk=[];const cost=new Float32Array(24).fill(0);
   for(let i=0;i<nb;i++){const a=F(beats[i]),b=F(beats[i+1]),h=chroma(fr,a,b,45,84,line),l=chroma(fr,a,b,28,50);let nh=0,nl=0;for(let k=0;k<12;k++){h[k]=Math.sqrt(h[k]);nh+=h[k]*h[k];l[k]=l[k];nl+=l[k]*l[k]}nh=Math.sqrt(nh)||1;nl=Math.sqrt(nl)||1;const x=new Float32Array(24),B=new Int8Array(24);let bi=0;for(let k=1;k<24;k++)if(c[k]>c[bi])bi=k;
-    for(let k=0;k<24;k++){const[r,m]=St[k],s=(h[r]+h[(r+(m?3:4))%12]+h[(r+7)%12])/nh/1.732,z=(h[(r+(m?4:3))%12])/nh,em=s-.35*z+.35*l[r]/nl+.08*l[(r+7)%12]/nl+dia[k];const sw=c[bi]-.42;if(c[k]>=sw){x[k]=c[k]+em;B[k]=k}else{x[k]=sw+em;B[k]=bi}}
+    for(let k=0;k<24;k++){const[r,m]=St[k],s=(h[r]+h[(r+(m?3:4))%12]+h[(r+7)%12])/nh/1.732,z=(h[(r+(m?4:3))%12])/nh,em=s-.35*z+.35*l[r]/nl+.08*l[(r+7)%12]/nl+dia[k];const sw=c[bi]-(bare?(i%2?.9:.2):.42);if(c[k]>=sw){x[k]=c[k]+em;B[k]=k}else{x[k]=sw+em;B[k]=bi}}
     bk.push(B);c=x}
   let k=0;for(let i=1;i<24;i++)if(c[i]>c[k])k=i;const seq=new Array(nb);for(let i=nb-1;i>=0;i--){seq[i]=k;k=bk[i][k]}
   const chords=[];for(let i=0;i<nb;i++){const[r,m]=St[seq[i]],q=chords[chords.length-1];if(q&&q.r===r&&q.m===m)q.d=beats[i+1]-q.t;else chords.push({t:beats[i],d:beats[i+1]-beats[i],r,m,b:i})}
@@ -95,7 +95,7 @@ function rough(sl,nf){const fr=new Float32Array(nf*88),on=new Float32Array(nf*88
 // Notası bilinen ezgi: aynı düzenleyici, sentetik girdiyle
 function fromNotes(ns,beats){const end=ns[ns.length-1].t+ns[ns.length-1].d+1,nf=Math.ceil(end*FPS),P=HI-LO+1,fr=new Float32Array(nf*88),on=new Float32Array(nf*88),sal=new Float32Array(nf*P),flux=new Float32Array(nf);
   for(const n of ns){const a=Math.round(n.t*FPS),p=Math.round(n.p),b=Math.min(nf,Math.round((n.t+Math.max(.1,n.d))*FPS));if(p<21||p>108)continue;flux[a]+=1+n.d;for(let t=a;t<b;t++){fr[t*88+p-21]=.8;if(p>=LO&&p<=HI)sal[t*P+p-LO]=1}on[a*88+p-21]=.9}
-  const r=arrange(ns.filter(n=>n.p>=LO&&n.p<=HI).map(n=>({...n,p:Math.round(n.p),s:1})),{sal,flux,tune:0},fr,on,nf,FPS,beats&&beats.filter(b=>b<end));r.notes=ns.map(n=>({...n,s:1}));r.punch=0;return r}
+  const r=arrange(ns.filter(n=>n.p>=LO&&n.p<=HI).map(n=>({...n,p:Math.round(n.p),s:1})),{sal,flux,tune:0},fr,on,nf,FPS,beats&&beats.filter(b=>b<end),true);r.notes=ns.map(n=>({...n,s:1}));r.punch=0;return r}
 onmessage=async e=>{const d=e.data;try{if(d.notes)return postMessage({r:fromNotes(d.notes,d.beats)});
   const nf0=Math.floor(d.M.length/16000*FPS);let fr,on,sl;const say=p=>postMessage({p});
   try{[fr,on]=await neural(d.x,p=>say(.05+.7*p))}catch(q){postMessage({warn:String(q)})}

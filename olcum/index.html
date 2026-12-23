@@ -1,4 +1,4 @@
-<!DOCTYPE html><meta charset="utf-8"><title>Ölçüm</title><input id="q" aria-label="liste"><input id="v" aria-label="ayar" value='[{}]'><button id="b">Ölç</button><pre id="o"></pre><script src="../muzik.js?v=1798038023"></script><script>
+<!DOCTYPE html><meta charset="utf-8"><title>Ölçüm</title><input id="q" aria-label="liste"><input id="v" aria-label="ayar" value='[{}]'><button id="b">Ölç</button><pre id="o"></pre><script src="../muzik.js?v=1798038551"></script><script>
 let n=0;const J=u=>new Promise((ok,no)=>{const k='c'+(++n),s=document.createElement('script');window[k]=ok;s.onerror=no;s.src=u+'&callback='+k;document.head.append(s);setTimeout(no,9000)});
 function chroma(d,sr){const N=4096,re=new Float32Array(N),im=new Float32Array(N),C=[];for(let o=0;o+N<d.length;o+=sr/5|0){for(let i=0;i<N;i++){re[i]=d[o+i]*(.5-.5*Math.cos(6.28318*i/N));im[i]=0}
  for(let i=1,j=0;i<N;i++){let b=N>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}

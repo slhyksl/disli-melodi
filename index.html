@@ -53,7 +53,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd34d}
   <p id="msg" role="status"></p>
   <div id="row"><button id="play" type="button">Başlat</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Konum"><button id="mb" type="button" aria-expanded="false">Ayarlar</button></div>
 </div>
-<script src="muzik.js?v=1798038023"></script>
+<script src="muzik.js?v=1798038551"></script>
 <script>
 {
 const $=i=>document.getElementById(i),TAU=2*Math.PI,fOf=p=>440*2**((p-69)/12),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -95,7 +95,7 @@ function build(){plan=Muzik.plan(song.arr,{lead:set.voice});const N=plan.notes;f
   goldT=T(last.t+song.arr.notes[song.arr.notes.length-1].d)+.25;end=goldT+6;
   for(const n of N)n.at=T(n.t);const C=plan.chordNotes.map(n=>({...n,at:Math.max(.5,T(n.t))})),B=plan.bassNotes.map(n=>({...n,at:Math.max(.5,T(n.t))}));
   // kaç mekanizma: şarkının yoğunluğuna ve kaç enstrüman duyulduğuna göre
-  mechs=[];if(N.length>95){const u=N.map(n=>n.q).sort((a,b)=>a-b),md=u[u.length>>1],hi=N.filter(n=>n.q>=md),lw=N.filter(n=>n.q<md);if(lw.length>12)mechs.push({k:'melodi',src:hi},{k:'melodi',src:lw});else mechs.push({k:'melodi',src:N})}else mechs.push({k:'melodi',src:N});
+  mechs=[];if(N.length>70){const u=N.map(n=>n.q).sort((a,b)=>a-b),md=u[u.length>>1],hi=N.filter(n=>n.q>=md),lw=N.filter(n=>n.q<md);if(lw.length>12)mechs.push({k:'melodi',src:hi},{k:'melodi',src:lw});else mechs.push({k:'melodi',src:N})}else mechs.push({k:'melodi',src:N});
   if(C.length){if(plan.parts.length>=4)mechs.push({k:'akor',src:C},{k:'bas',src:B});else mechs.push({k:'bas',src:[...C.map(c=>({...c,p:c.p%12+40})),...B].sort((a,b)=>a.at-b.at)})}
   mechs=mechs.filter(m=>m.src.length);mechs.forEach(fillMech);total=mechs.reduce((s,m)=>s+m.gears.length,0);
   events=[...N,...plan.ev].map(e=>({...e,at:T(e.t)})).filter(e=>e.at>.02).sort((a,b)=>a.at-b.at);

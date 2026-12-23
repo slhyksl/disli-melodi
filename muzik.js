@@ -3,6 +3,7 @@
 const Muzik=(()=>{
 const BASE=new URL('.',document.currentScript.src).href,VER=new URL(document.currentScript.src).search,AD={piyano:'Piyano',gitar:'Gitar',celik:'Çelik telli gitar',flut:'Flüt',keman:'Keman',klarnet:'Klarnet',vibrafon:'Vibrafon',marimba:'Marimba',kutu:'Müzik kutusu',kalimba:'Kalimba',epiyano:'Elektrikli piyano',yaylilar:'Yaylılar',basgitar:'Bas gitar',kontrbas:'Kontrbas',arp:'Arp',davul:'Davul'};
 const SUS={flut:1,keman:1,klarnet:1,yaylilar:1},HOME={piyano:72,gitar:67,celik:67,flut:78,keman:74,klarnet:70,vibrafon:72,marimba:72,kutu:79,kalimba:74,epiyano:70,arp:72};
+const GAIN={piyano:1.2,gitar:1.3,celik:1.3,flut:1.05,keman:.85,klarnet:1.05,vibrafon:1.25,marimba:1.35,kutu:1.25,kalimba:1.35,epiyano:1.1,arp:1.35};
 let ctx=null,idx=null,wk=null;const bank={},wait={};
 const LEAD=['piyano','gitar','flut','keman','klarnet','vibrafon','marimba','kutu','kalimba','epiyano','arp'];
 async function load(names){idx??=fetch(BASE+'ses/dizin.json').then(r=>{if(!r.ok)throw 0;return r.json()});let D;try{D=await idx}catch{idx=null;throw Error('ses')}
@@ -25,14 +26,14 @@ const koma=N=>N.some(n=>Math.abs(n.p-Math.round(n.p))>.08);
 const plain=N=>({notes:N.map(n=>({...n,s:1})),chords:null,bass:[],beats:[],bpm:Math.min(160,Math.max(60,60*N.length/(N[N.length-1].t-N[0].t+1)/2)),key:{r:((Math.round(N[N.length-1].p)%12)+12)%12,m:1},punch:0,tune:0,dem:koma(N)?N[N.length-1].p:null});
 /* ---- Düzenleme: enstrümanlar ve eşlik şarkının hızına, tonuna, yoğunluğuna göre ---- */
 function plan(a,o={}){const N=a.notes,B=a.beats,L=N[N.length-1].t+N[N.length-1].d-N[0].t,beat=60/a.bpm,slow=a.bpm<88||N.length/L<1.6,fast=a.bpm>116&&N.length/L>2.2,minor=a.key.m,len=N.reduce((s,n)=>s+n.d,0)/N.length;
-  const h=(a.key.r*7+a.key.m*5+N.length*3+Math.round(a.bpm))%97,pick=l=>l[h%l.length];
+  const h=(a.key.r*7+a.key.m*5+(a.chords?a.chords.length:0)*3+Math.round(a.bpm))%97,pick=l=>l[h%l.length];
   const lead=o.lead&&o.lead!=='oto'?o.lead:slow?pick(minor?['keman','piyano','klarnet','flut']:['piyano','flut','vibrafon','arp']):fast?pick(minor?['klarnet','marimba','gitar','epiyano']:['marimba','kutu','flut','kalimba']):pick(minor?['gitar','piyano','klarnet','keman']:['piyano','gitar','vibrafon','flut']);
   let lead2=lead;if(a.dem!=null&&(!o.lead||o.lead==='oto'))lead2=pick(['klarnet','keman','flut','arp','gitar']);
   const soft=['piyano','epiyano'].includes(lead),chd=slow?(soft?'gitar':pick(['piyano','arp','gitar'].filter(x=>x!==lead))):fast?(soft?'celik':pick(['epiyano','celik','piyano'].filter(x=>x!==lead))):(lead==='gitar'?'epiyano':pick(['gitar','celik','piyano'].filter(x=>x!==lead)));
   const parts=[{k:'melodi',i:lead2}];if(a.dem!=null&&o.eslik!==false)parts.push({k:'yayli',i:'yaylilar'});const ok=o.eslik!==false&&a.chords&&a.chords.length;if(ok){parts.push({k:'akor',i:chd});parts.push({k:'bas',i:slow||minor?'kontrbas':'basgitar'});if(slow||(minor&&len>.3))parts.push({k:'yayli',i:'yaylilar'});if(!slow&&a.punch>3.2)parts.push({k:'davul',i:'davul'})}
   const u=N.map(n=>n.p).sort((x,y)=>x-y),md=u[u.length>>1],T=a.tune||0,home=HOME[lead2]??72;let oc=12*Math.round((home-md)/12);
   const s=N.map(n=>n.s||1).sort((x,y)=>x-y),s0=s[Math.floor(s.length*.1)],s1=Math.max(s0+.01,s[Math.floor(s.length*.9)]);
-  const notes=N.map((n,j)=>{const nx=N[j+1],gap=nx?nx.t-n.t:9;return{t:n.t,d:SUS[lead2]?Math.min(gap+.02,n.d+.04):Math.min(gap+.12,n.d+.12),q:n.p,p:n.p+oc+T,v:.72+.28*Math.max(0,Math.min(1,((n.s||1)-s0)/(s1-s0))),i:lead2,k:'melodi'}});
+  const notes=N.map((n,j)=>{const nx=N[j+1],gap=nx?nx.t-n.t:9;return{t:n.t,d:SUS[lead2]?Math.min(gap+.02,n.d+.04):Math.min(gap+.12,n.d+.12),q:n.p,p:n.p+oc+T,v:(GAIN[lead2]||1)*(.72+.28*Math.max(0,Math.min(1,((n.s||1)-s0)/(s1-s0)))),i:lead2,k:'melodi'}});
   const ev=[];let chordNotes=[],bassNotes=[];
   if(a.dem!=null&&o.eslik!==false){const q=a.dem+oc,b=q-12*Math.round((q-50)/12),t=N[0].t,e=N[N.length-1].t+N[N.length-1].d-t+1.2;ev.push({t,d:e,p:b,v:.2,i:'yaylilar',k:'yayli'},{t,d:e,p:b+12,v:.1,i:'yaylilar',k:'yayli'})}
   if(ok){let v=null;const mid=Math.min(59,md+oc-13);for(const c of a.chords){const pc=[c.r,(c.r+(c.m?3:4))%12,(c.r+7)%12];let best=null,bs=1e9;for(let i=0;i<3;i++)for(let k=-1;k<2;k++){const b=mid-5+((pc[i]-(mid-5))%12+12)%12+12*k,w=[b,b+((pc[(i+1)%3]-b)%12+12)%12];w.push(w[1]+((pc[(i+2)%3]-w[1])%12+12)%12);const m=(w[0]+w[1]+w[2])/3;let z=Math.abs(m-mid)*1.2;if(v)for(let j=0;j<3;j++)z+=Math.abs(w[j]-v[j]);if(z<bs){bs=z;best=w}}v=c.v=best}
@@ -47,6 +48,7 @@ function plan(a,o={}){const N=a.notes,B=a.beats,L=N[N.length-1].t+N[N.length-1].
     for(const b of a.bass)if(b.t<end&&b.t>N[0].t-.6){const e={t:b.t,d:b.d*.92,p:b.p+(b.p<33?12:0)+T,v:.5,i:slow||minor?'kontrbas':'basgitar',k:'bas'};ev.push(e);bassNotes.push(e)}
     for(const c of a.chords)if(c.t<end&&c.t+c.d>N[0].t-.6){chordNotes.push({t:Math.max(c.t,N[0].t-.6),d:c.d,p:c.v[0],n:1,m:c.m,r:c.r,k:'akor'});if(parts.some(p=>p.k==='yayli'))c.v.forEach((p,j)=>ev.push({t:Math.max(c.t,N[0].t-.6),d:c.d*.98,p:p+T+(j===0?0:0),v:.13,i:'yaylilar',k:'yayli'}))}
     const f=a.chords.filter(c=>c.t<=end).pop();if(f){f.v.forEach((p,j)=>ev.push({t:end+.15+j*.05,d:2.4,p:p+T,v:.3,i:chd,k:'akor'}));ev.push({t:end+.15,d:2.4,p:36+((f.r)%12+(0))%12+T,v:.5,i:slow||minor?'kontrbas':'basgitar',k:'bas'})}}
+  for(const e of ev)e.v*=e.k==='yayli'?1:.78;
   ev.sort((x,y)=>x.t-y.t);const names=['Do','Do♯','Re','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si'];
   return{notes,ev,parts,chordNotes,bassNotes,beats:B,bpm:a.bpm,insts:[...new Set(parts.map(p=>p.i))],info:(a.dem!=null?'Karar sesi '+names[a.key.r]:a.chords?names[a.key.r]+(a.key.m?' minör':' majör')+', '+Math.round(a.bpm)+' vuruş':''),who:parts.map(p=>AD[p.i]).join(', ')}}
 return{AD,LEAD,init:c=>{ctx=c},load,play,fire,hush,analyze,fromNotes:(n,b)=>koma(n)?Promise.resolve(plain(n)):ask({notes:n,beats:b}),plain,koma,plan,cancel:()=>{run++;if(wk){wk.terminate();wk.no?.(Error('iptal'));wk=null}}}
