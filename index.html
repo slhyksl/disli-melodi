@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Dişli Melodi</title>
+<meta name="claude:search" content="Çift kollu dişli sarkacın dokunduğu her dişlinin kilitlenip bir nota çaldığı müzikli fizik simülasyonu. Şarkı adıyla aranır, seçilen şarkının melodisi kadar dişli çıkar, sonunda hepsi altın rengine döner. Siyah zemin, parlak renkli dişliler. Gear double pendulum music visualizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#f3f5fb;--soft:#aab0c0;--line:#2b3040;--panel:#151925}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#0c0e16;color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,label.b{font:inherit;color:inherit}
+button,label.b{min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+[hidden]{display:none!important}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:manipulation}
+#top,#bot{position:fixed;left:0;right:0;margin:auto;max-width:620px;padding:12px 14px;transition:opacity .25s;z-index:2}
+#top{top:env(safe-area-inset-top,0)}#bot{bottom:env(safe-area-inset-bottom,0);display:grid;gap:8px}
+body.bare #top,body.bare #bot{opacity:0;pointer-events:none;visibility:hidden}
+#q{width:100%;min-height:50px;border-radius:14px;border:1px solid #3a4157;background:#151925f2;padding:8px 16px}
+#q::placeholder{color:var(--soft)}
+#hits{margin-top:6px;background:#151925;border:1px solid #3a4157;border-radius:14px;max-height:min(56vh,430px);overflow-y:auto;overscroll-behavior:contain}
+#hits button{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:8px 12px;white-space:normal;justify-content:start}
+#hits button:hover,#hits button:focus{background:#222840;outline-offset:-3px}
+#hits img,#hits i{width:46px;height:46px;border-radius:8px;background:#2b3040;display:block}
+#hits b{display:block;font-weight:600;line-height:1.25}#hits span span{color:var(--soft);font-size:14px}
+#hits p{margin:0;padding:12px 16px;color:var(--soft)}
+#msg{min-height:1.4em;margin:0;text-align:center;font-size:15px;color:var(--soft);text-shadow:0 1px 6px #000}
+#msg a{color:#ffd34d}
+#row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+#play{background:#ffd34d;color:#191302;border-color:#ffd34d;font-weight:700;min-width:92px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd34d}
+.f{position:relative}.f input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.f:focus-within{outline:3px solid #ffd34d;outline-offset:2px}
+#more{background:#151925f2;border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px}
+#more .r{display:flex;flex-wrap:wrap;gap:8px}[aria-pressed=true]{border-color:#ffd34d;color:#ffd34d}
+#more label.s{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
+@media(max-height:480px){#msg{display:none}}
+</style>
+</head>
+<body>
+<canvas id="cv" role="img" aria-label="Dişli sarkaç simülasyonu. Dokununca menü gizlenir ya da geri gelir."></canvas>
+<form id="top" role="search"><input id="q" type="search" placeholder="Şarkı veya sanatçı ara" aria-label="Şarkı veya sanatçı ara" autocomplete="off" enterkeyhint="search"><div id="hits" hidden></div></form>
+<div id="bot">
+  <div id="more" hidden>
+    <div class="r" id="voices"></div>
+    <label class="s"><span>Şarkının aslı, altta</span><input type="range" id="or" min="0" max="100" value="0"></label>
+    <div class="r" id="dens"></div>
+    <div class="r"><label class="b f">Dosyadan şarkı aç<input type="file" id="file" aria-label="Dosyadan şarkı aç"></label><button id="hide" type="button">Menüyü gizle</button></div>
+  </div>
+  <p id="msg" role="status"></p>
+  <div id="row"><button id="play" type="button">Başlat</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Konum"><button id="mb" type="button" aria-expanded="false">Ayarlar</button></div>
+</div>
+<script>
+/* Melodi bulucu: worker içinde çalışır */
+function analyze(M,S,sr,lo,hi,sens,progress){
+  const N=2048,H=256,nf=Math.max(1,Math.floor((M.length-N)/H)+1),half=N/2;
+  const win=new Float32Array(N),cs=new Float32Array(half),sn=new Float32Array(half),rev=new Uint16Array(N);
+  for(let i=0;i<N;i++){win[i]=.5-.5*Math.cos(2*Math.PI*i/N);let r=0;for(let b=0;b<11;b++)if(i>>b&1)r|=1<<10-b;rev[i]=r}
+  for(let i=0;i<half;i++){cs[i]=Math.cos(2*Math.PI*i/N);sn[i]=-Math.sin(2*Math.PI*i/N)}
+  const R=3,P=(hi-lo)*R+1,sal=new Float32Array(nf*P),flux=new Float32Array(nf),re=new Float32Array(N),im=new Float32Array(N),mag=new Float32Array(half),prev=new Float32Array(half);
+  const top=Math.min(half-2,Math.floor(5000*N/sr)),bot=Math.max(2,Math.floor(70*N/sr));
+  for(let t=0;t<nf;t++){
+    const o=t*H;
+    for(let i=0;i<N;i++){const j=rev[i];re[j]=(M[o+i]||0)*win[i];im[j]=S?(S[o+i]||0)*win[i]:0}
+    for(let s=2;s<=N;s<<=1){const h=s>>1,st=N/s;for(let i=0;i<N;i+=s)for(let k=0;k<h;k++){const a=i+k,b=a+h,c=cs[k*st],d=sn[k*st],x=re[b]*c-im[b]*d,y=re[b]*d+im[b]*c;re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y}}
+    let fl=0;
+    for(let k=1;k<half;k++){
+      const q=N-k,mr=(re[k]+re[q])/2,mi=(im[k]-im[q])/2,m=Math.sqrt(mr*mr+mi*mi);let v=m;
+      if(S){const a=(im[k]+im[q])/2,b=(re[q]-re[k])/2,s2=Math.sqrt(a*a+b*b);v=m*m/(m+s2+1e-9)} // ortadaki sesi (vokali) öne çıkar
+      const l=Math.log1p(m*20);if(l>prev[k])fl+=l-prev[k];prev[k]=l;mag[k]=v}
+    flux[t]=fl;const row=t*P;
+    for(let k=bot;k<top;k++){
+      const b=mag[k];if(b<1e-3||b<=mag[k-1]||b<mag[k+1])continue;
+      const a=mag[k-1],c=mag[k+1],d=.5*(a-c)/(a-2*b+c||1),f=(k+d)*sr/N,amp=Math.pow(b,.6);let w=1;
+      for(let h=1;h<=8;h++,w*=.8){const p=(69+12*Math.log2(f/h/440)-lo)*R;if(p<-1)break;const c0=Math.round(p);
+        for(let j=c0-2;j<=c0+2;j++)if(j>=0&&j<P){const e=(j-p)/1.2;sal[row+j]+=amp*w*Math.exp(-e*e)}}}
+    if(progress&&t%200===0)progress(.8*t/nf)}
+  const mx=new Float32Array(nf);for(let t=0;t<nf;t++){let m=0;for(let p=0;p<P;p++)m=Math.max(m,sal[t*P+p]);mx[t]=m}
+  const ref=Float32Array.from(mx).sort()[Math.floor(nf*.9)]||1;
+  const U=P,J=12*R;let cur=new Float32Array(P+1),nx=new Float32Array(P+1);const back=new Int16Array(nf*(P+1)),pen=new Float32Array(J+1);
+  for(let j=0;j<=J;j++)pen[j]=j<=1?0:.12+.022*j;
+  for(let t=0;t<nf;t++){
+    let bv=-1e9,bi=U;for(let p=0;p<=P;p++)if(cur[p]>bv){bv=cur[p];bi=p}
+    for(let p=0;p<P;p++){let v=cur[U]-.25,b=U;const a=Math.max(0,p-J),z=Math.min(P-1,p+J);
+      for(let q=a;q<=z;q++){const x=cur[q]-pen[q>p?q-p:p-q];if(x>v){v=x;b=q}}
+      nx[p]=v+sal[t*P+p]/ref;back[t*(P+1)+p]=b}
+    if(bi!==U&&bv-.25>cur[U]){nx[U]=bv-.25+sens;back[t*(P+1)+U]=bi}else{nx[U]=cur[U]+sens;back[t*(P+1)+U]=U}
+    [cur,nx]=[nx,cur];if(t%500===0){const m=Math.max(...cur);for(let p=0;p<=P;p++)cur[p]-=m}}
+  const path=new Float32Array(nf).fill(-1),en=new Float32Array(nf);let s=0;for(let p=1;p<=P;p++)if(cur[p]>cur[s])s=p;
+  for(let t=nf-1;t>=0;t--){if(s!==U){path[t]=lo+s/R;en[t]=sal[t*P+s]/ref}s=back[t*(P+1)+s]}
+  let cx=0,cy=0;for(const p of path)if(p>=0){cx+=Math.cos(2*Math.PI*p);cy+=Math.sin(2*Math.PI*p)}
+  const tune=Math.atan2(cy,cx)/(2*Math.PI),q=new Int16Array(nf);
+  for(let t=0;t<nf;t++){if(path[t]<0){q[t]=-1;continue}const w=[];for(let j=-3;j<=3;j++){const v=path[t+j];if(v>=0)w.push(v)}w.sort((a,b)=>a-b);q[t]=Math.round(w[w.length>>1]-tune)}
+  let seg=[];for(let t=0;t<nf;t++){const l=seg[seg.length-1];if(l&&l.p===q[t])l.b=t+1;else seg.push({p:q[t],a:t,b:t+1})}
+  for(let i=0;i<seg.length;i++){const g=seg[i];if(g.p<0||g.b-g.a>=5)continue;const L=seg[i-1],Rr=seg[i+1];
+    if(L&&L.p>=0&&Math.abs(L.p-g.p)<=2){L.b=g.b;g.p=-2}else if(Rr&&Rr.p>=0&&Math.abs(Rr.p-g.p)<=2){Rr.a=g.a;g.p=-2}else g.p=-1}
+  const mer=[];for(const g of seg.filter(g=>g.p>=0)){const l=mer[mer.length-1];if(l&&l.p===g.p&&g.a-l.b<=3)l.b=g.b;else mer.push(g)}
+  let fm=0;for(const f of flux)fm+=f/nf;const notes=[],sec=t=>(t*H+N/2)/sr;
+  const hit=t=>{let m=0;for(let j=t-3;j<=t+7;j++)m=Math.max(m,flux[j]||0);return m>fm*2};
+  for(const g of mer){let st=g.a,mn=1e9,pk=0;const cut=[g.a];
+    for(let t=g.a+2;t<g.b-4;t++){if(en[t]>pk){pk=en[t];mn=pk}mn=Math.min(mn,en[t]);if(t-st>=8&&pk>mn*1.25&&en[t+4]>mn*1.25&&en[t+4]-mn>.1&&hit(t)){cut.push(t+1);st=t+1;mn=1e9;pk=0;t+=4}}
+    cut.push(g.b);for(let i=0;i<cut.length-1;i++){const d=(cut[i+1]-cut[i])*H/sr;if(d>=.07)notes.push({t:Math.max(0,sec(cut[i])),d,p:g.p})}}
+  return notes
+}
+{
+const $=i=>document.getElementById(i),TAU=2*Math.PI,fOf=p=>440*2**((p-69)/12),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const mk=(name,bpm,s)=>{let t=0;const q=15/bpm,notes=[];for(const w of s.split(' ')){const[a,b]=w.split(':');if(a!=='-')notes.push({t,d:b*q,p:+a});t+=b*q}return{name,notes}};
+// Telifi kalmamış ezgiler
+const SM=[
+ mk('Für Elise, Beethoven',72,'76:1 75:1 76:1 75:1 76:1 71:1 74:1 72:1 69:2 -:1 60:1 64:1 69:1 71:2 -:1 64:1 68:1 71:1 72:2 -:1 64:1 76:1 75:1 76:1 75:1 76:1 71:1 74:1 72:1 69:2 -:1 60:1 64:1 69:1 71:2 -:1 64:1 72:1 71:1 69:2 -:1 71:1 72:1 74:1 76:3 67:1 77:1 76:1 74:3 65:1 76:1 74:1 72:3 64:1 74:1 72:1 71:2 -:1 64:1 76:2 75:1 76:1 75:1 76:1 71:1 74:1 72:1 69:2 -:1 60:1 64:1 69:1 71:2 -:1 64:1 72:1 71:1 69:4'),
+ mk('Neşeye Övgü, Beethoven',132,'76:4 76:4 77:4 79:4 79:4 77:4 76:4 74:4 72:4 72:4 74:4 76:4 76:6 74:2 74:8 76:4 76:4 77:4 79:4 79:4 77:4 76:4 74:4 72:4 72:4 74:4 76:4 74:6 72:2 72:8 74:4 74:4 76:4 72:4 74:4 76:2 77:2 76:4 72:4 74:4 76:2 77:2 76:4 74:4 72:4 74:4 67:8 76:4 76:4 77:4 79:4 79:4 77:4 76:4 74:4 72:4 72:4 74:4 76:4 74:6 72:2 72:8'),
+ mk('Jingle Bells, Pierpont',184,'76:4 76:4 76:8 76:4 76:4 76:8 76:4 79:4 72:6 74:2 76:16 77:4 77:4 77:6 77:2 77:4 76:4 76:4 76:2 76:2 76:4 74:4 74:4 76:4 74:8 79:8 76:4 76:4 76:8 76:4 76:4 76:8 76:4 79:4 72:6 74:2 76:16 77:4 77:4 77:6 77:2 77:4 76:4 76:4 76:2 76:2 79:4 79:4 77:4 74:4 72:16')];
+/* ---- Fizik: çift sarkaç (RK4), kolların açısı önceden hesaplanır ---- */
+const DT=1/120,L=28,LEAD=1.7,G=3.1;let A=new Float32Array(2),B=new Float32Array(2);
+function swing(T){const n=Math.ceil(T/DT)+4;if(A.length>=n)return;A=new Float32Array(n);B=new Float32Array(n);
+  let s=[2.25,2.9,.5,-.7];const f=([a,b,u,v])=>{const d=a-b,q=3-Math.cos(2*d);return[u,v,(-3*G*Math.sin(a)-G*Math.sin(a-2*b)-2*Math.sin(d)*(v*v+u*u*Math.cos(d)))/q,2*Math.sin(d)*(2*u*u+2*G*Math.cos(a)+v*v*Math.cos(d))/q]},ad=(x,y,h)=>x.map((v,i)=>v+y[i]*h);
+  for(let i=0;i<n;i++){A[i]=Math.PI/2-s[0];B[i]=Math.PI/2-s[1];for(let k=0;k<2;k++){const h=DT/2,a=f(s),b=f(ad(s,a,h/2)),c=f(ad(s,b,h/2)),d=f(ad(s,c,h));s=s.map((v,j)=>v+h/6*(a[j]+2*b[j]+2*c[j]+d[j]))}}}
+const at=(X,t)=>{const x=clamp(t/DT,0,X.length-2),i=Math.floor(x);return X[i]+(X[i+1]-X[i])*(x-i)};
+function pose(t){const a=at(A,t),b=at(B,t),r=-1.5*t; // r: ortadaki dişliyi döndüren motor
+  const e={a,b,ca:Math.cos(a),sa:Math.sin(a),cb:Math.cos(b),sb:Math.sin(b)};e.ex=L*e.ca;e.ey=L*e.sa;e.R0=r-a;const el=arm[0][2];e.R1=el.k*e.R0+el.o+a-b;return e}
+const world=(e,g)=>g.c?[e.ex+g.x*e.cb-g.y*e.sb,e.ey+g.x*e.sb+g.y*e.cb]:[g.x*e.ca-g.y*e.sa,g.x*e.sa+g.y*e.ca];
+const ang=(e,g)=>g.c?e.b+g.k*e.R1+g.o:e.a+g.k*e.R0+g.o;
+// Yeni dişli, komşusunun dişlerine tam oturacak açıyla yerleşir
+function mesh(h,N,phi,c){const q=h.N/N,d=(h.N+N)/2;return{c,N,x:h.x+d*Math.cos(phi),y:h.y+d*Math.sin(phi),k:-q*h.k,o:phi+Math.PI-Math.PI/N+q*(phi-h.o)}}
+const arm=[0,1].map(c=>{const r={c,N:12,x:0,y:0,k:1,o:0},m=mesh(r,16,0,c);return[r,m,mesh(m,12,0,c)]});
+/* ---- Şarkıdan dişli düzeni ---- */
+let gears=[],end=1,goldT=1,song=SM[0],first=0,seed=1;
+const rnd=()=>{seed=seed*16807%2147483647;return seed/2147483647};
+function build(){let ns=[...song.notes].sort((a,b)=>a.t-b.t);const u=[...ns.map(n=>n.p)].sort((a,b)=>a-b);let oc=0;const md=u[u.length>>1];while(md+oc<70)oc+=12;while(md+oc>84)oc-=12;
+  first=ns[0].t;const lo=u[0],hi=Math.max(lo+1,u[u.length-1]);gears=[];seed=77+ns.length*13;
+  goldT=ns[ns.length-1].t-first+LEAD+.8;end=goldT+6;swing(end+2);
+  const cl=[[...arm[0]],[...arm[1]]],E=new Map(),ep=t=>{const k=Math.round(t*30);let v=E.get(k);if(!v){const e=pose(k/30);v={e,w:[[],[]]};E.set(k,v)}return v};
+  const pw=(v,g,c,i)=>{const a=v.w[c];return a[i]??=world(v.e,g)};
+  for(const n of ns){const z=(n.p-lo)/(hi-lo),N=Math.round(16-8*z),t=n.t-first+LEAD,e=pose(t),r=N/2;let best=null,bs=1e9;
+    for(let i=0,ok=0;i<500&&ok<70;i++){const c=rnd()<.45?0:1,C=cl[c],h=C[1+Math.floor(rnd()*(C.length-1))],g=mesh(h,N,rnd()*TAU,c);
+      let bad=false;for(const o of C)if(o!==h&&Math.hypot(o.x-g.x,o.y-g.y)<o.N/2+r+1.7){bad=true;break}if(bad)continue;ok++;
+      const[x,y]=world(e,g),d=Math.hypot(x,y)||1;let s=d*.22+Math.hypot(g.x-14,g.y)*.12+rnd()*2;
+      for(let j=1;j<=6&&s<bs;j++){const q=j/6*1.1,v=ep(t-q),px=x+x/d*9*q,py=y+y/d*9*q;for(let m=0;m<2;m++)for(let l=0;l<cl[m].length;l++){const w=pw(v,cl[m][l],m,l),D=cl[m][l].N/2+r+.5-Math.hypot(w[0]-px,w[1]-py);if(D>0)s+=D*(1.2-q*.7)*.6}}
+      if(s<bs){bs=s;best=Object.assign(g,{t,hx:x,hy:y,ux:x/d,uy:y/d})}}
+    if(!best)continue;const h=cl[best.c];best.p=n.p+oc;best.d=n.d;best.hue=14+z**1.25*300;best.rot=ang(e,best);h.push(best);for(const v of E.values())v.w[best.c].length=Math.min(v.w[best.c].length,h.length-1);gears.push(best)}
+  sprites.clear();cam=0}
+/* ---- Çizim ---- */
+const cv=$('cv'),g=cv.getContext('2d'),sprites=new Map();let W=0,H=0,cam=0,lastF=0;const Q=12;
+const ro=new ResizeObserver(()=>{const d=Math.min(2.5,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);cam=0});ro.observe(cv);
+function sprite(N,col){const key=N+col;let s=sprites.get(key);if(s)return s;const r=N/2,S=Math.ceil((r+5)*2*Q),c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');x.translate(S/2,S/2);x.scale(Q,Q);
+  const p=new Path2D(),a=TAU/N,ro=r+.85,ri=r-1.05;for(let i=0;i<N;i++){const m=i*a;for(const[q,R]of[[-.30,ri],[-.15,ro],[.15,ro],[.30,ri]])p.lineTo(R*Math.cos(m+q*a),R*Math.sin(m+q*a))}p.closePath();
+  const rim=ri-1.25,hub=Math.max(1.1,r*.26);p.moveTo(rim,0);p.arc(0,0,rim,0,TAU,true);
+  const sp=new Path2D(),k=N>11?5:4;for(let i=0;i<k;i++){sp.moveTo(0,0);sp.lineTo((rim+.3)*Math.cos(i*TAU/k),(rim+.3)*Math.sin(i*TAU/k))}
+  const hp=new Path2D();hp.arc(0,0,hub,0,TAU);hp.moveTo(hub*.42,0);hp.arc(0,0,hub*.42,0,TAU,true);
+  const paint=()=>{x.fillStyle=x.strokeStyle=col;x.fill(p);x.lineWidth=.85;x.stroke(sp);x.fill(hp)};
+  x.shadowColor=col;x.shadowBlur=2.6*Q;x.globalAlpha=.75;paint();x.globalAlpha=1;x.shadowBlur=.8*Q;paint();x.shadowBlur=0;x.globalCompositeOperation='destination-out';x.beginPath();x.arc(0,0,hub*.42,0,TAU);x.fill();
+  s={c,h:S/Q/2};sprites.set(key,s);return s}
+const put=(s,x,y,a,al)=>{if(al<=0)return;const z=cam;g.globalAlpha=Math.min(1,al);const c=Math.cos(a)*z,n=Math.sin(a)*z,d=dpr();g.setTransform(c*d,n*d,-n*d,c*d,(OX+x*z)*d,(OY+y*z)*d);g.drawImage(s.c,-s.h,-s.h,2*s.h,2*s.h)};
+let OX=0,OY=0;const dpr=()=>cv.width/W;
+const col=q=>{const h=q.hue;return`hsl(${h.toFixed(0)} 80% ${h>215&&h<285?62:50}%)`},GOLD='#ffc83a',WHITE='#ffffff';
+function frame(ts){requestAnimationFrame(frame);if(!W||!gears.length)return;const T=now(),e=pose(T),dt=Math.min(.1,(ts-lastF)/1000);lastF=ts;
+  // kamera: küme büyüdükçe yumuşakça uzaklaşır
+  let reach=2*L+7;const P=[];for(const q of gears){if(q.t>T)break;const w=world(e,q);P.push(w);reach=Math.max(reach,Math.hypot(w[0],w[1])+q.N/2+2)}
+  const wide=W>760,fit=Math.min(W*.485,H*(wide?.27:.31)),z=Math.min(fit/reach,fit/74);cam=cam?(z<cam?cam+(z-cam)*(1-Math.exp(-dt*5)):cam+(z-cam)*(1-Math.exp(-dt*.6))):z;OX=W/2;OY=H*.5;
+  const d=dpr();g.setTransform(d,0,0,d,0,0);g.globalAlpha=1;g.fillStyle='#0c0e16';g.fillRect(0,0,W,H);const bg=g.createRadialGradient(OX,OY,0,OX,OY,Math.max(W,H)*.62);bg.addColorStop(0,'#141826');bg.addColorStop(1,'#08090e');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  let n=P.length;
+  // yaklaşan serbest dişliler
+  for(let i=n;i<gears.length;i++){const q=gears[i],r=q.t-T;if(r>1.3)break;put(sprite(q.N,col(q)),q.hx+q.ux*9*r,q.hy+q.uy*9*r,q.rot-r*.7,Math.min(1,(1.3-r)/.7)*.85)}
+  const ga=q=>clamp((T-goldT-Math.hypot(q.hx,q.hy)*.011)/.25,0,1);
+  for(const c of[1,0])for(let i=0;i<n;i++){const q=gears[i];if(q.c!==c)continue;const w=P[i],a=ang(e,q),k=ga(q),age=T-q.t;if(k<1)put(sprite(q.N,col(q)),w[0],w[1],a,1);if(k>0)put(sprite(q.N,GOLD),w[0],w[1],a,k);if(age<.45)put(sprite(q.N,WHITE),w[0],w[1],a,1-age/.45)}
+  // beyaz sarkaç
+  const gk=clamp((T-goldT)/.25,0,1),wc=gk>.5?GOLD:WHITE;for(const q of[arm[0][0],arm[0][1],arm[0][2],arm[1][1],arm[1][2]]){const w=world(e,q);put(sprite(q.N,wc),w[0],w[1],ang(e,q),1)}
+  g.setTransform(d*cam,0,0,d*cam,OX*d,OY*d);g.globalAlpha=1;const tip=world(e,arm[1][2]);g.lineCap=g.lineJoin='round';g.strokeStyle='#fff';g.shadowColor='#fff';g.shadowBlur=8;g.lineWidth=2;g.beginPath();g.moveTo(0,0);g.lineTo(e.ex,e.ey);g.lineTo(tip[0],tip[1]);g.stroke();g.fillStyle='#fff';g.beginPath();for(const[x,y,R]of[[tip[0],tip[1],2.6],[e.ex,e.ey,1.8],[0,0,1.8]]){g.moveTo(x+R,y);g.arc(x,y,R,0,TAU)}g.fill();g.shadowBlur=0;
+  // halka ve kıvılcım
+  g.globalCompositeOperation='lighter';for(let i=n-1;i>=0;i--){const q=gears[i],age=T-q.t;if(age>.8)break;const k=age/.8,f=1-k;g.strokeStyle=col(q);g.globalAlpha=f*.8;g.lineWidth=.9;g.beginPath();g.arc(q.hx,q.hy,q.N/2+3+(1-f*f)*15,0,TAU);g.stroke();
+    if(calm.matches)continue;const hx=q.hx-q.ux*q.N/2,hy=q.hy-q.uy*q.N/2;g.strokeStyle='#ffe9b0';g.lineWidth=.55;g.beginPath();for(let j=0;j<11;j++){const a=j*2.399+i*1.7,v=10+((j*7+i*3)%9)*1.6,x=v*(1-f*f),l=2.8*f;g.moveTo(hx+Math.cos(a)*x,hy+Math.sin(a)*x+k*k*7);g.lineTo(hx+Math.cos(a)*(x+l),hy+Math.sin(a)*(x+l)+k*k*7)}g.stroke()}
+  const G2=T-goldT;if(G2>0&&G2<1.6){g.strokeStyle=GOLD;g.globalAlpha=(1-G2/1.6)*.9;g.lineWidth=1.6;g.beginPath();g.arc(0,0,G2*90,0,TAU);g.stroke()}
+  if(G2>.3&&!calm.matches){g.fillStyle='#fff3c4';for(let i=0;i<n;i+=2){const s=Math.sin(G2*5+i*2.1);if(s>.75){const w=P[i],q=gears[i];g.globalAlpha=(s-.75)*4;const R=1.5,x=w[0]+Math.cos(i)*q.N*.4,y=w[1]+Math.sin(i)*q.N*.4;g.beginPath();g.moveTo(x,y-R*2);g.lineTo(x+.4,y);g.lineTo(x,y+R*2);g.lineTo(x-.4,y);g.moveTo(x-R*2,y);g.lineTo(x,y+.4);g.lineTo(x+R*2,y);g.lineTo(x,y-.4);g.fill()}}}
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;g.setTransform(d,0,0,d,0,0);
+  // sayaç
+  const fs=clamp(W*.085,30,52),y=Math.max(100,OY-fit-fs*.75);g.textBaseline='middle';g.textAlign='left';const a1=`800 ${fs}px system-ui,-apple-system,"Segoe UI",sans-serif`,a2=`600 ${fs}px system-ui,-apple-system,"Segoe UI",sans-serif`,s1=String(n),s2=' dişli';g.font=a1;const w1=g.measureText(s1).width;g.font=a2;const w2=g.measureText(s2).width,x0=(W-w1-w2)/2;g.fillStyle=gk?GOLD:'#fff';g.font=a1;g.fillText(s1,x0,y);g.fillStyle=gk?GOLD:'#b4b9c8';g.font=a2;g.fillText(s2,x0+w1,y);
+  g.textAlign='center';const ca=playing?clamp((3.2-T)/.6,0,1)*clamp(T/.3,0,1):0,by=OY+fit+30;if(ca>0){g.globalAlpha=ca;g.fillStyle='#fff';g.font='600 17px system-ui,-apple-system,"Segoe UI",sans-serif';g.fillText('Dokunduğu her dişli kilitlenir ve döner.',W/2,by,W-32)}
+  g.globalAlpha=1-ca;g.fillStyle='#aab0c0';g.font='500 16px system-ui,-apple-system,"Segoe UI",sans-serif';g.fillText(song.name,W/2,by,W-32);g.globalAlpha=1;
+  if(!drag)$('seek').value=T/end*1000}
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+/* ---- Ses ---- */
+let ctx,master,origG,t0=0,pos=3.2,playing=false,ni=0,live=[],orig=null,voice='bell',drag=false;const bank=new Map();
+const VO={bell:['Çan',[[1,1,3.2],[2,.35,4],[2.76,.45,5],[5.4,.22,9],[8.9,.1,16]]],box:['Müzik kutusu',[[1,1,4.5],[2,.12,6],[3,.3,8],[6.2,.2,18]]],chip:['Elektronik',[[1,1,4],[2,.5,4.5],[3,.33,5],[4,.25,6],[5,.2,7],[6,.16,8]]]};
+// iPhone sessiz moddayken Web Audio'yu susturur. Döngüde çalan sessiz bir <audio>, sayfayı "medya" sayar ve sesi açar.
+let keep=null;
+function unmute(){if(!keep){const n=4000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+  keep=document.createElement('audio');keep.setAttribute('playsinline','');keep.setAttribute('x-webkit-airplay','deny');keep.loop=true;keep.src='data:audio/wav;base64,'+btoa(String.fromCharCode(...b))}
+  if(keep.paused)keep.play().catch(()=>{})}
+function audio(){unmute();if(!ctx){try{navigator.audioSession.type='playback'}catch{}ctx=new(window.AudioContext||window.webkitAudioContext)();const c=ctx.createDynamicsCompressor();c.threshold.value=-12;c.connect(ctx.destination);master=ctx.createGain();master.gain.value=.8;master.connect(c);origG=ctx.createGain();origG.gain.value=$('or').value/100;origG.connect(c);
+  const len=ctx.sampleRate*1.6|0,ir=ctx.createBuffer(2,len,ctx.sampleRate);for(let k=0;k<2;k++){const a=ir.getChannelData(k);for(let i=0;i<len;i++)a[i]=(Math.random()*2-1)*(1-i/len)**3}const cv=ctx.createConvolver(),w=ctx.createGain();cv.buffer=ir;w.gain.value=.22;master.connect(cv);cv.connect(w);w.connect(c)}
+  if(ctx.state!=='running'){ctx.resume().catch(()=>{});setTimeout(()=>{if(ctx.state!=='running')msg('Ses açılamadı. Sayfayı Safari\'de açıp yeniden dene.')},1200)}return ctx}
+function tone(p){const key=voice+p;let b=bank.get(key);if(b)return b;const sr=ctx.sampleRate,n=sr*1.9|0,a=new Float32Array(n),f=fOf(p);for(const[r,A,dc]of VO[voice][1]){const w=TAU*f*r/sr;if(w>2.8)continue;for(let i=0;i<n;i++)a[i]+=A*Math.sin(w*i)*Math.exp(-dc*i/sr)}
+  for(let i=0;i<sr*.012;i++)a[i]+=(Math.random()*2-1)*.5*Math.exp(-i/sr*420); // dişlinin "tık" sesi
+  let m=0;for(const v of a)m=Math.max(m,Math.abs(v));for(let i=0;i<n;i++)a[i]*=.5/m*Math.min(1,i/(sr*.001),(n-i)/(sr*.1));b=ctx.createBuffer(1,n,sr);b.copyToChannel(a,0);bank.set(key,b);return b}
+function ping(p,t,v=1){const s=ctx.createBufferSource(),q=ctx.createGain();q.gain.value=v;s.buffer=tone(p);s.connect(q);q.connect(master);s.start(t);live.push([s,t+2])}
+const lat=()=>Math.min(.25,ctx?.outputLatency||0),now=()=>playing?clamp(ctx.currentTime-t0-lat(),0,end):pos;
+function start(){audio();if(pos>=end-.1)pos=0;hush();if(pos===0)cam=0;for(const p of new Set(gears.map(q=>q.p)))tone(p);t0=ctx.currentTime+.1-pos;ni=gears.findIndex(q=>q.t>=pos-.01);if(ni<0)ni=gears.length;gold=pos>goldT;
+  if(song.buf){orig=ctx.createBufferSource();orig.buffer=song.buf;orig.connect(origG);const off=pos+first-LEAD;orig.start(t0+pos+Math.max(0,-off),Math.max(0,off))}
+  playing=true;$('play').textContent='Durdur';sched()}
+let gold=false;
+function hush(){for(const[s]of live)try{s.stop()}catch{}live=[];if(orig){try{orig.stop()}catch{}orig=null}}
+function stop(fin){if(!playing)return;pos=fin?end:now();playing=false;hush();keep?.pause();$('play').textContent=fin?'Baştan':'Devam'}
+function sched(){if(!playing)return;const T=ctx.currentTime-t0;while(ni<gears.length&&gears[ni].t<T+.25){const q=gears[ni++];ping(q.p,Math.max(ctx.currentTime,t0+q.t))}
+  if(!gold&&goldT<T+.25){gold=true;const p=gears[gears.length-1].p;[0,7,12,19,24].forEach((k,i)=>ping(Math.min(108,p+k),t0+goldT+i*.09,.6))}
+  live=live.filter(l=>l[1]>ctx.currentTime);if(T>end)stop(true)}
+setInterval(sched,40);
+function reseek(p){const w=playing;if(w)stop();pos=clamp(p,0,end);if(w)start()}
+/* ---- Şarkı yükleme ---- */
+const msg=(t,link)=>{const m=$('msg');m.textContent=t||'';if(link){const a=document.createElement('a');a.href=link;a.target='_blank';a.rel='noopener';a.textContent="Apple Music'te aç";m.append(' ',a)}};
+function use(s,go){stop();song=s;pos=go?0:3.2;build();if(go)start();else $('play').textContent='Başlat'}
+let job=0,wk=null,raw=null,sens=.38;
+function find(id){return new Promise((ok,no)=>{wk?.terminate();const u=URL.createObjectURL(new Blob([analyze.toString()+';onmessage=e=>{const d=e.data;postMessage({r:analyze(d.M,d.S,16000,48,84,d.s,p=>postMessage({p}))})}'],{type:'text/javascript'}));wk=new Worker(u);wk.onerror=no;wk.onmessage=e=>{if(id!==job)return;if(e.data.r){wk.terminate();URL.revokeObjectURL(u);ok(e.data.r)}else msg('Melodi aranıyor, %'+Math.round(e.data.p*100))};wk.postMessage({M:raw.M,S:raw.S,s:sens})})}
+async function decode(ab,name,link,id){let b=await ctx.decodeAudioData(ab);if(id!==job)return;const D=Math.min(b.duration,90);if(D<1)throw 0; // uzun dosyada ilk 90 saniye
+  const oc=new OfflineAudioContext(2,Math.ceil(D*16000),16000),s=oc.createBufferSource();s.buffer=b;s.connect(oc.destination);s.start();const r=await oc.startRendering(),l=r.getChannelData(0),q=r.getChannelData(1),M=new Float32Array(l.length);let S=new Float32Array(l.length),e=0,mx=1e-6;for(let i=0;i<l.length;i++){M[i]=(l[i]+q[i])/2;S[i]=(l[i]-q[i])/2;e+=S[i]*S[i];mx=Math.max(mx,Math.abs(M[i]))}for(let i=0;i<M.length;i++){M[i]/=mx;S[i]/=mx}if(e/M.length<1e-7)S=null;
+  raw={M,S,buf:b,name,link};await melody(id)}
+async function melody(id){const n=await find(id);if(id!==job)return;if(n.length<3){msg('Bu parçada belirgin bir melodi bulamadım. Başka bir şarkı dene.');return}use({name:raw.name,notes:n,buf:raw.buf},true);msg(n.length+' nota bulundu, '+n.length+' dişli çıkacak.',raw.link)}
+async function openFile(f){if(!f)return;audio();stop();const id=++job;msg('Dosya okunuyor');try{await decode(await f.arrayBuffer(),f.name.replace(/\.[^.]+$/,''),null,id)}catch{if(id===job)msg('Bu dosya açılamadı. MP3, WAV ya da M4A dene.')}$('file').value=''}
+/* ---- İnternetten arama: iTunes ve Deezer'in herkese açık 30 saniyelik önizlemeleri ---- */
+let cbN=0;
+function jsonp(url){return new Promise((ok,no)=>{const n='cb'+(++cbN),s=document.createElement('script'),z=()=>{clearTimeout(t);s.remove();window[n]=()=>{}},t=setTimeout(()=>{z();no()},9000);window[n]=d=>{z();ok(d)};s.onerror=()=>{z();no()};s.src=url+'&callback='+n;document.head.append(s)})}
+const https=u=>/^https:\/\//.test(u||'')?u:'';
+const itunes=q=>jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=20&country=TR&term='+encodeURIComponent(q)).then(d=>d.results.map(x=>({t:x.trackName,s:x.artistName,i:https(x.artworkUrl100),u:https(x.previewUrl),l:https(x.trackViewUrl)})));
+const deezer=q=>jsonp('https://api.deezer.com/search?output=jsonp&limit=20&q='+encodeURIComponent(q)).then(d=>d.data.map(x=>({t:x.title,s:x.artist.name,i:https(x.album.cover_medium),u:https(x.preview),l:''})));
+const fold=t=>t.replace(/[İIı]/g,'i').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+let sid=0,tm=0,top=[];
+function list(items,head){const h=$('hits');h.hidden=false;h.replaceChildren();if(head){const p=document.createElement('p');p.textContent=head;h.append(p)}for(const x of items){const b=document.createElement('button'),w=document.createElement('span'),t=document.createElement('b'),s=document.createElement('span');b.type='button';let im=document.createElement(x.i?'img':'i');if(x.i){im.src=x.i;im.alt='';im.loading='lazy'}t.textContent=x.t;s.textContent=x.s;w.append(t,s);b.append(im,w);b.onclick=()=>choose(x);h.append(b)}}
+const own=()=>SM.map(s=>{const[t,a]=s.name.split(', ');return{t,s:a,song:s}});
+async function search(q){const id=++sid;if(q.length<2){top=own();return list(top,'Hazır ezgiler')}
+  if(!top.length||$('hits').hidden)list([],'Aranıyor');const r=await Promise.allSettled([itunes(q),deezer(q)]);if(id!==sid)return;const seen=new Map();for(const a of r)if(a.status==='fulfilled')for(const x of a.value){if(!x.u)continue;const k=fold(x.t+' '+x.s),o=seen.get(k);if(o){if(o.u!==x.u)o.alt??=x}else seen.set(k,x)}
+  top=[...seen.values()].slice(0,30);const dead=r.every(a=>a.status==='rejected');list(dead?own():top,dead?'İnternetteki arşive ulaşamadım. Bu sayfa internet aramasına kapalı bir yerde açılmış olabilir. Şimdilik hazır ezgiler:':top.length?'':'Bu adla bir şarkı bulamadım.')}
+const grab=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.arrayBuffer()};
+async function choose(x){$('hits').hidden=true;$('q').blur();audio();const id=++job;if(x.song){msg('');raw=null;use(x.song,true);return}stop();const name=x.t+', '+x.s;msg('Şarkı getiriliyor');
+  let ab=null;for(const u of[x.u,x.alt?.u])if(u&&!ab)try{ab=await grab(u)}catch{}
+  if(!ab)try{const k=fold(x.t),o=(await(x.l?deezer:itunes)(x.t+' '+x.s)).find(y=>y.u&&fold(y.t).startsWith(k.slice(0,8)));if(o)ab=await grab(o.u)}catch{}
+  if(id!==job)return;if(!ab)return msg('Bu şarkının sesi alınamadı. Listeden başka bir sürümünü seç.');
+  try{await decode(ab,name,x.l,id)}catch{if(id===job)msg('Bu şarkının sesi okunamadı. Başka bir sürümünü seç.')}}
+/* ---- Düğmeler ---- */
+$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>search($('q').value.trim()),350)};$('q').onfocus=()=>{if($('hits').hidden){if($('q').value.trim().length>1&&top.length)$('hits').hidden=false;else search($('q').value.trim())}};
+$('top').onsubmit=e=>{e.preventDefault();clearTimeout(tm);search($('q').value.trim());$('q').blur()};
+document.addEventListener('pointerdown',e=>{if(!$('top').contains(e.target))$('hits').hidden=true});
+$('top').onkeydown=e=>{if(e.key==='Escape')$('hits').hidden=true};
+$('play').onclick=()=>playing?stop():(pos===3.2&&!played?(pos=0,start()):start(),played=true);let played=false;
+$('seek').oninput=()=>{drag=true;if(!playing)pos=$('seek').value/1000*end};$('seek').onchange=()=>{drag=false;reseek($('seek').value/1000*end)};
+$('mb').onclick=()=>{const o=$('more').hidden;$('more').hidden=!o;$('mb').ariaExpanded=String(o)};
+$('hide').onclick=()=>{$('mb').click();document.body.classList.add('bare')};cv.onclick=()=>{$('q').blur();document.body.classList.toggle('bare')};
+$('or').oninput=()=>{if(ctx)origG.gain.value=$('or').value/100};$('file').onchange=e=>openFile(e.target.files[0]);
+const pick=(box,opts,cur,fn)=>{for(const[k,n]of opts){const b=document.createElement('button');b.type='button';b.textContent=n;b.ariaPressed=String(k===cur);b.onclick=()=>{for(const c of $(box).children)c.ariaPressed=String(c===b);fn(k)};$(box).append(b)}};
+pick('voices',Object.entries(VO).map(([k,v])=>[k,v[0]]),voice,k=>{const w=playing;if(w)stop();voice=k;if(w)start()});
+pick('dens',[[.55,'Az dişli'],[.38,'Normal'],[.22,'Çok dişli']],sens,async k=>{sens=k;if(!raw)return;stop();try{await melody(++job)}catch{}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+addEventListener('keydown',e=>{if(e.key===' '&&!/INPUT|BUTTON/.test(e.target.tagName)){e.preventDefault();$('play').click()}});
+use(SM[0]);requestAnimationFrame(frame);
+window.disli={get ctx(){return{ctx,master,keep}},get s(){return{gears,end,goldT,playing,pos:now(),name:song.name}},at:p=>{stop();pos=p;cam=0},openFile};
+}
+</script>
+</body>
+</html>
