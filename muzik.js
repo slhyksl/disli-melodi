@@ -18,9 +18,9 @@ function fire(e,at,dest,k=1){if(live.length>400)live=live.filter(l=>l.e>ctx.curr
 /* ---- Çözümleme ---- */
 let run=0;
 function ask(msg,prog){const id=++run;if(wk){wk.terminate();wk.no?.(Error('iptal'))}return new Promise((ok,no)=>{wk=new Worker(BASE+'muzik-worker.js');const w=wk;w.no=no;const end=()=>{w.terminate();if(wk===w)wk=null};w.onerror=e=>{end();no(Error(e.message||'worker'))};w.onmessage=e=>{const d=e.data;if(id!==run)return;if(d.p!==undefined)prog?.(d.p);else if(d.warn)console.warn(d.warn);else{end();d.err?no(Error(d.err)):ok(d.r)}};w.postMessage(msg)})}
-async function analyze(b,prog,sens,max=90,rng){const D=Math.min(b.duration,max),R=(sr,ch)=>{const o=new OfflineAudioContext(ch,Math.ceil(D*sr),sr),s=o.createBufferSource();s.buffer=b;s.connect(o.destination);s.start();return o.startRendering()};
+async function analyze(b,prog,sens,max=90,rng,o){const D=Math.min(b.duration,max),R=(sr,ch)=>{const o=new OfflineAudioContext(ch,Math.ceil(D*sr),sr),s=o.createBufferSource();s.buffer=b;s.connect(o.destination);s.start();return o.startRendering()};
   const r=await R(16000,2),q=(await R(22050,1)).getChannelData(0),l=r.getChannelData(0),h=r.getChannelData(1),M=new Float32Array(l.length);let S=new Float32Array(l.length),e=0,m=1e-6;for(let i=0;i<l.length;i++){M[i]=(l[i]+h[i])/2;S[i]=(l[i]-h[i])/2;e+=S[i]*S[i];m=Math.max(m,Math.abs(M[i]))}for(let i=0;i<M.length;i++){M[i]/=m;S[i]/=m}if(e/M.length<1e-7)S=null;
-  const x=Float32Array.from(q);let y=1e-6;for(const v of x)y=Math.max(y,Math.abs(v));for(let i=0;i<x.length;i++)x[i]*=.9/y;return ask({M,S,x,sens,rng},prog)}
+  const x=Float32Array.from(q);let y=1e-6;for(const v of x)y=Math.max(y,Math.abs(v));for(let i=0;i<x.length;i++)x[i]*=.9/y;return ask({M,S,x,sens,rng,o},prog)}
 const koma=N=>N.some(n=>Math.abs(n.p-Math.round(n.p))>.08);
 const plain=N=>({notes:N.map(n=>({...n,s:1})),chords:null,bass:[],beats:[],bpm:Math.min(160,Math.max(60,60*N.length/(N[N.length-1].t-N[0].t+1)/2)),key:{r:((Math.round(N[N.length-1].p)%12)+12)%12,m:1},punch:0,tune:0,dem:koma(N)?N[N.length-1].p:null});
 /* ---- Düzenleme: enstrümanlar ve eşlik şarkının hızına, tonuna, yoğunluğuna göre ---- */

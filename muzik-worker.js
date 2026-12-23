@@ -20,16 +20,20 @@ function salience(M,S,sr,lo,hi,FPS,nf,progress){
   const mx=[];for(let t=0;t<nf;t++){let m=0;for(let p=0;p<P;p++)m=Math.max(m,sal[t*P+p]);mx.push(m)}const ref=mx.sort((a,b)=>a-b)[Math.floor(nf*.9)]||1;for(let i=0;i<sal.length;i++)sal[i]/=ref;
   return{sal,flux,tune}
 }
-const K0={wS:1,wF:.6,wO:.5,hi:.012,jump:1.6,step:.03,off:.65,minD:.11,on:.12,dip:.6};
+const K0={wS:1,wF:.5,wO:.5,hi:.01,jump:.8,step:.3,wide:7,far:1,gap:.7,off:.65,minD:.11,on:.12,dip:.6};
 function melody(sl,fr,on,nf,lo,hi,FPS,o){
   o={...K0,...o};const P=hi-lo+1,e=new Float32Array(nf*P),{sal}=sl;
   for(let t=0;t<nf;t++)for(let p=0;p<P;p++){const q=p+lo-21;let f=fr[t*88+q]||0,n=0;for(let d=-1;d<=1;d++)n=Math.max(n,on[(t+d)*88+q]||0);e[t*P+p]=o.wS*sal[t*P+p]*(o.gate?(.35+.65*Math.min(1,f*2.5)):1)+o.wF*f+o.wO*n+o.hi*(p-P/2)-(p+lo<(o.lo||0)||p+lo>(o.hiP||199)?9:0)}
-  const U=P;let c=new Float32Array(P+1),x=new Float32Array(P+1);const bk=new Int16Array(nf*(P+1));
+  // Durumlar: 0..P-1 sesli, P..2P-1 sessiz ama son sesi hatırlar. Böylece aradan sonra da aynı sese yakın devam eder.
+  const Z=2*P;let c=new Float32Array(Z),x=new Float32Array(Z);const bk=new Int16Array(nf*Z),J=new Float32Array(P);for(let d=1;d<P;d++)J[d]=o.jump+o.step*d+Math.max(0,d-o.wide)*o.far;
   const srt=[];for(let t=0;t<nf;t+=3){let m=0;for(let p=0;p<P;p++)m=Math.max(m,e[t*P+p]);srt.push(m)}srt.sort((a,b)=>a-b);const off=srt[Math.floor(srt.length*.7)]*o.off;
-  for(let t=0;t<nf;t++){let bv=-1e9,bi=U;for(let p=0;p<P;p++)if(c[p]>bv){bv=c[p];bi=p}
-    for(let p=0;p<P;p++){const n=Math.max(on[t*88+p+lo-21]||0,on[(t+1)*88+p+lo-21]||0),ease=1-.6*Math.min(1,n*1.5);let v=c[p],b=p;const u=c[U]-.3*ease;if(u>v){v=u;b=U}for(let q=0;q<P;q++)if(q!==p){const d=Math.abs(q-p),w=c[q]-(o.jump+o.step*d+(d===12||d===24?.25:0))*ease;if(w>v){v=w;b=q}}x[p]=v+e[t*P+p];bk[t*(P+1)+p]=b}
-    if(bv-.3>c[U]){x[U]=bv-.3+off;bk[t*(P+1)+U]=bi}else{x[U]=c[U]+off;bk[t*(P+1)+U]=U}[c,x]=[x,c];if(t%400===0){const m=Math.max(...c);for(let p=0;p<=P;p++)c[p]-=m}}
-  const path=new Int16Array(nf);let s=0;for(let p=1;p<=P;p++)if(c[p]>c[s])s=p;for(let t=nf-1;t>=0;t--){path[t]=s===U?-1:s;s=bk[t*(P+1)+s]}
+  for(let t=0;t<nf;t++){
+    for(let p=0;p<P;p++){const n=Math.max(on[t*88+p+lo-21]||0,on[(t+1)*88+p+lo-21]||0),ease=1-.45*Math.min(1,n*1.5);let v=c[p],b=p;const u=c[P+p]-.3*ease;if(u>v){v=u;b=P+p}
+      for(let q=0;q<P;q++)if(q!==p){const k=J[q>p?q-p:p-q]*ease;let w=c[q]-k;if(w>v){v=w;b=q}w=c[P+q]-.3*ease-k*o.gap;if(w>v){v=w;b=P+q}}
+      x[p]=v+e[t*P+p];bk[t*Z+p]=b;
+      if(c[p]-.3>c[P+p]){x[P+p]=c[p]-.3+off;bk[t*Z+P+p]=p}else{x[P+p]=c[P+p]+off;bk[t*Z+P+p]=P+p}}
+    [c,x]=[x,c];if(t%400===0){let m=-1e9;for(const v of c)m=Math.max(m,v);for(let p=0;p<Z;p++)c[p]-=m}}
+  const path=new Int16Array(nf);let s=0;for(let p=1;p<Z;p++)if(c[p]>c[s])s=p;for(let t=nf-1;t>=0;t--){path[t]=s>=P?-1:s;s=bk[t*Z+s]}
   let N=[];for(let t=0;t<nf;){const p=path[t];let u=t;while(u<nf&&path[u]===p)u++;if(p>=0){ // aynı sesin yeniden vuruluşu
       const q=p+lo-21;let st=t;for(let i=t+6;i<u-4;i++){let v=0,mn=9,pr=0,af=0;for(let j=-2;j<=2;j++)v=Math.max(v,on[(i+j)*88+q]||0);const S=j=>sal[j*P+p]||0;for(let j=i-5;j<=i+1;j++)mn=Math.min(mn,S(j));for(let j=Math.max(st,i-22);j<i-3;j++)pr=Math.max(pr,S(j));for(let j=i;j<Math.min(u,i+9);j++)af=Math.max(af,S(j));if(v>o.on&&i-st>=8&&S(i-1)<=mn*1.02&&mn<o.dip*pr&&mn<o.dip*af){N.push({a:st,b:i,p:p+lo});st=i;i+=5}}N.push({a:st,b:u,p:p+lo})}t=u}
   // başlangıcı gerçek vuruşa çek
@@ -65,8 +69,10 @@ function arrange(mel,sl,fr,on,nf,FPS,given){
   const chordAt=t=>{let q=chords[0];for(const x of chords)if(x.t<=t+.03)q=x;return q},inC=(p,t)=>{const q=chordAt(t);return q&&[q.r,(q.r+(q.m?3:4))%12,(q.r+7)%12].includes(((p%12)+12)%12)};
   // melodiyi temizle
   const P=88-48+1,sal=(n,p)=>{let s=0;const a=F(n.t),b=F(n.t+n.d);for(let t=a;t<b;t++)s+=(sl.sal[t*P+p-48]||0)+.6*(fr[t*88+p-21]||0);return s/(b-a||1)};
-  const out=[];mel.forEach((n,i)=>{const o={...n},near=mel.slice(Math.max(0,i-3),i+4).filter(x=>x!==n).map(x=>x.p).sort((a,b)=>a-b),md=near[near.length>>1];
-    if(md!==undefined&&Math.abs(o.p-md)>=11&&o.d<.5){const q=o.p+(o.p<md?12:-12);if(q>=48&&q<=88&&Math.abs(q-md)<Math.abs(o.p-md))o.p=q}
+  const reg=[];mel.forEach((n,i)=>{const w=[];for(let j=Math.max(0,i-7);j<Math.min(mel.length,i+8);j++)if(j!==i)for(let k=0;k<Math.min(6,Math.ceil(mel[j].d/.12));k++)w.push(mel[j].p);w.sort((x,y)=>x-y);reg.push(w.length?w[w.length>>1]:n.p)});
+  const out=[];mel.forEach((n,i)=>{const o={...n},md=reg[i];
+    // çevresindeki notalardan bir oktav kaçanları kendi bölgesine getir
+    if(Math.abs(o.p-md)>=9){const q=o.p+12*Math.round((md-o.p)/12),pv=out.length?out[out.length-1].p:md;if(q!==o.p&&q>=48&&q<=88&&Math.abs(q-md)<=6&&Math.abs(q-pv)<Math.abs(o.p-pv))o.p=q}
     if(!inK(o.p)&&!inC(o.p,o.t)){const a=sal(o,o.p),u=sal(o,o.p+1),d=sal(o,o.p-1);const q=u>d?1:-1,e=Math.max(u,d);if(o.d<.14||e>a*.8)o.p+=inK(o.p+q)?q:-q;else if(o.d<.3&&a<.5)return}
     out.push(o)});
   // ritmi vuruşun dörtte birine yaklaştır
@@ -94,4 +100,4 @@ onmessage=async e=>{const d=e.data;try{if(d.notes)return postMessage({r:fromNote
   const nf0=Math.floor(d.M.length/16000*FPS);let fr,on,sl;const say=p=>postMessage({p});
   try{[fr,on]=await neural(d.x,p=>say(.05+.7*p))}catch(q){postMessage({warn:String(q)})}
   const nf=fr?Math.min(nf0,fr.length/88):nf0;sl=salience(d.M,d.S,16000,LO,HI,FPS,nf,p=>say(.75+.2*p));if(!fr)[fr,on]=rough(sl,nf);
-  const o={};if(d.sens)o.off=d.sens;if(d.rng){o.lo=d.rng[0];o.hiP=d.rng[1]}const m=melody(sl,fr,on,nf,LO,HI,FPS,o);if(m.length<3)return postMessage({r:{notes:[]}});postMessage({r:arrange(m,sl,fr,on,nf,FPS)})}catch(q){postMessage({err:String(q&&q.stack||q)})}}
+  const o={...d.o};if(d.sens)o.off=d.sens;if(d.rng){o.lo=d.rng[0];o.hiP=d.rng[1]}const m=melody(sl,fr,on,nf,LO,HI,FPS,o);if(m.length<3)return postMessage({r:{notes:[]}});postMessage({r:arrange(m,sl,fr,on,nf,FPS)})}catch(q){postMessage({err:String(q&&q.stack||q)})}}
